@@ -204,9 +204,9 @@ export default function Landing() {
               </h3>
               <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 14 }}>
                 {[
-                  "Dashboard, CRM, KPI, tâches, portail client au même endroit",
+                  "Stats clients, marges et problèmes au même endroit",
                   "L'IA connaît tes chiffres et te dit quoi prioriser aujourd'hui",
-                  "Ton équipe voit ses tâches sans réunion de statut",
+                  "Tâches divisées par équipe, chaque employé a son propre accès",
                   "Tes clients voient leurs résultats en temps réel — zéro question",
                 ].map((t) => (
                   <li key={t} style={{ display: "flex", gap: 12, fontSize: 14.5, lineHeight: 1.5, color: OFFWHITE }}>
@@ -298,7 +298,7 @@ export default function Landing() {
           num="01"
           eyebrow="IA · analyse en continu"
           title="Ton copilote qui connaît tes chiffres"
-          desc="Pose des questions directement. Il analyse ton MRR, tes clients, tes tâches, tes marges — et te dit quoi prioriser aujourd'hui."
+          desc="Pose des questions directement. Il analyse ton MRR, tes clients, tes marges et tes secteurs, repère les problèmes avant toi — et te dit quoi prioriser aujourd'hui."
         />
         <PillarRow
           num="02"
@@ -308,9 +308,9 @@ export default function Landing() {
         />
         <PillarRow
           num="03"
-          eyebrow="Équipe · workflows intégrés"
-          title="Ton équipe sait quoi faire, sans réunion"
-          desc="Tâches assignables, priorités visibles, listes par personne. Sandra et René savent ce qu'il faut livrer sans check-in."
+          eyebrow="Équipe · accès par employé"
+          title="Chaque employé a son propre accès"
+          desc="Donne un accès à chacun de tes employés, divise les tâches par équipe, priorités visibles pour tous. Sandra et René savent ce qu'il faut livrer, chacun dans son coin, sans check-in."
         />
         <PillarRow
           num="04"
@@ -403,8 +403,9 @@ export default function Landing() {
         </div>
         <div>
           {[
-            { q: "Ça remplace quoi exactement ?", a: "Notion + Airtable + Slack + un CRM léger + un dashboard analytics + un portail client. Une seule facture, un seul login, une seule source de vérité." },
-            { q: "L'IA lit-elle vraiment mes données ?", a: "Oui. Elle a accès à ton dashboard, ton CRM, tes KPI et tes tâches. Elle répond avec des chiffres à toi — jamais des généralités." },
+            { q: "C'est un CRM ?", a: "Non — Echo va plus loin qu'un CRM. Tu vois tes stats clients, tes marges, les problèmes à régler, tes secteurs d'activité, et tu divises les tâches par équipe. Un CRM garde juste des contacts ; Echo pilote ton business." },
+            { q: "Ça remplace quoi exactement ?", a: "Notion + Airtable + Slack + un dashboard analytics + un portail client + une carte de tes secteurs. Une seule facture, un seul login, une seule source de vérité." },
+            { q: "L'IA lit-elle vraiment mes données ?", a: "Oui. Elle a accès à ton dashboard, tes clients, tes KPI et tes tâches. Elle répond avec des chiffres à toi — jamais des généralités." },
             { q: "Combien de temps pour être opérationnel ?", a: "3 minutes pour créer l'espace. 1 heure pour importer tes clients. Les fondateurs actifs ont fait leur premier RDV client via Echo dans la semaine qui suit." },
             { q: "Puis-je annuler ?", a: "Oui, à tout moment. Aucun engagement. Le plan gratuit reste utilisable indéfiniment." },
             { q: "Mes clients savent-ils que c'est Echo ?", a: "Non. Ton logo, tes couleurs, ton nom de domaine (Business+). Zéro branding Echo visible côté client." },
