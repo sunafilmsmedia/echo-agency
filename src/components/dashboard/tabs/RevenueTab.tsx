@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useRevenueMetrics, useRevenueMetricsHistory, useRevenueMetricsYTD, useUpdateRevenueMetrics, useUpdateRevenueMetricsForPeriod } from "@/hooks/useRevenueMetrics";
 import { useExpenseItems, useCreateExpenseItem, useDeleteExpenseItem } from "@/hooks/useExpenseItems";
+import { useExtraExpenseItems, useCreateExtraExpenseItem, useDeleteExtraExpenseItem, uploadExpenseReceipt } from "@/hooks/useExtraExpenseItems";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { formatCurrency } from "@/lib/utils";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
-import { ChevronDown, Plus, Trash2, TrendingUp, DollarSign, AlertTriangle, Zap, RefreshCw, Pencil, Check, X, History } from "lucide-react";
+import { ChevronDown, Plus, Trash2, TrendingUp, DollarSign, AlertTriangle, Zap, RefreshCw, Pencil, Check, X, History, Paperclip, FileText } from "lucide-react";
 import { useStripeRevenue } from "@/hooks/useStripeRevenue";
 import { useClients } from "@/hooks/useClients";
 import { useCalendlyRdvCount } from "@/hooks/useCalendlyRdvCount";
@@ -34,17 +35,21 @@ export function RevenueTab() {
   const { data: history = [] } = useRevenueMetricsHistory();
   const { data: ytd = [] } = useRevenueMetricsYTD();
   const { data: expenseItems = [] } = useExpenseItems();
+  const { data: extraExpenseItems = [] } = useExtraExpenseItems();
   const updateMetrics = useUpdateRevenueMetrics();
   const updateMetricsForPeriod = useUpdateRevenueMetricsForPeriod();
   const createExpense = useCreateExpenseItem();
   const deleteExpense = useDeleteExpenseItem();
+  const createExtraExpense = useCreateExtraExpenseItem();
+  const deleteExtraExpense = useDeleteExtraExpenseItem();
 
   // Accumulated extras for the current month (read-only display, comes from DB)
   const extraRevenue  = metrics?.extra_revenue  ?? 0;
-  const extraExpenses = metrics?.extra_expenses ?? 0;
+  const extraExpenses = extraExpenseItems.reduce((s, i) => s + i.amount, 0);
   // Amount the user is about to ADD (resets after save so multiple extras can stack)
   const [newExtraRev, setNewExtraRev] = useState<string>("");
-  const [newExtraExp, setNewExtraExp] = useState<string>("");
+  const [newExtraExpense, setNewExtraExpense] = useState<{ label: string; amount: string; file: File | null }>({ label: "", amount: "", file: null });
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [mrrGoal, setMrrGoal] = useState(0);
   const [yearlyGoal, setYearlyGoal] = useState(0);
   const [editingMetrics, setEditingMetrics] = useState(false);
@@ -113,17 +118,17 @@ export function RevenueTab() {
   const totalRevenue = mrr + extraRevenue;
   const netProfit = totalRevenue - totalExpenses;
 
-  // Auto-sync when expense items change (create/delete) — extras stay untouched here,
-  // they have their own explicit save handlers.
+  // Auto-sync when expense items change (create/delete), recurring or extra —
+  // keeps revenue_metrics.extra_expenses/monthly_expenses current for history/YTD.
   useEffect(() => {
     if (!metrics) return;
     const catTotals: Record<string, number> = {};
     EXPENSE_CATEGORIES.forEach(({ key }) => {
       catTotals[key] = expenseItems.filter((i) => i.category === key).reduce((s, i) => s + i.amount, 0);
     });
-    updateMetrics.mutate({ monthly_expenses: recurringExpenses + extraExpenses, ...catTotals });
+    updateMetrics.mutate({ extra_expenses: extraExpenses, monthly_expenses: recurringExpenses + extraExpenses, ...catTotals });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expenseItems]);
+  }, [expenseItems, extraExpenseItems]);
 
   // Add-to-current-total pattern: the input is a single new extra to ADD
   // on top of the accumulated month total, then clears itself so multiple
@@ -144,25 +149,6 @@ export function RevenueTab() {
     });
   };
 
-  const addExtraExpense = () => {
-    const delta = parseFloat(newExtraExp);
-    if (!Number.isFinite(delta) || delta === 0) return;
-    const nextTotal = extraExpenses + delta;
-    updateMetrics.mutate({
-      extra_expenses: nextTotal,
-      monthly_expenses: recurringExpenses + nextTotal,
-    }, {
-      onSuccess: () => {
-        toast.success(
-          delta > 0
-            ? `+ ${formatCurrency(delta)} ajoutés aux dépenses du mois (total extras : ${formatCurrency(nextTotal)})`
-            : `${formatCurrency(delta)} retirés des dépenses du mois (total extras : ${formatCurrency(nextTotal)})`
-        );
-        setNewExtraExp("");
-      },
-    });
-  };
-
   const resetExtraRevenue = () => {
     if (!confirm(`Réinitialiser tous les extras de revenu de ce mois (${formatCurrency(extraRevenue)}) ?`)) return;
     updateMetrics.mutate({ extra_revenue: 0 }, {
@@ -170,14 +156,20 @@ export function RevenueTab() {
     });
   };
 
-  const resetExtraExpense = () => {
-    if (!confirm(`Réinitialiser tous les extras de dépenses de ce mois (${formatCurrency(extraExpenses)}) ?`)) return;
-    updateMetrics.mutate({
-      extra_expenses: 0,
-      monthly_expenses: recurringExpenses,
-    }, {
-      onSuccess: () => toast.success("Extras dépenses réinitialisés"),
-    });
+  const submitExtraExpense = async () => {
+    const amount = parseFloat(newExtraExpense.amount);
+    if (!newExtraExpense.label.trim() || !Number.isFinite(amount) || amount === 0) return;
+    setUploadingReceipt(true);
+    try {
+      const receiptUrl = newExtraExpense.file ? await uploadExpenseReceipt(newExtraExpense.file) : null;
+      await createExtraExpense.mutateAsync({ label: newExtraExpense.label.trim(), amount, receipt_url: receiptUrl });
+      toast.success(`+ ${formatCurrency(amount)} ajoutés aux dépenses extra (${newExtraExpense.label.trim()})`);
+      setNewExtraExpense({ label: "", amount: "", file: null });
+    } catch (e: any) {
+      toast.error(e?.message?.includes("Bucket not found") ? "Erreur upload du PDF" : (e?.message ?? "Erreur lors de l'ajout"));
+    } finally {
+      setUploadingReceipt(false);
+    }
   };
 
   // Chart data
@@ -725,41 +717,65 @@ export function RevenueTab() {
             );
           })}
 
-          {/* Dépenses extra du mois — s'accumule + reset après ajout */}
-          <div className="flex items-center justify-between gap-3 px-3 py-2.5 mt-2 rounded-lg border border-dashed border-amber-500/30 bg-amber-500/[0.03]">
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground flex items-center gap-2">
-                Dépenses extra ce mois
-                {extraExpenses > 0 && (
-                  <span className="text-amber-400 font-semibold">
-                    · Total : {formatCurrency(extraExpenses)}
-                  </span>
-                )}
-                {extraExpenses > 0 && (
-                  <button onClick={resetExtraExpense}
-                    className="text-[9px] text-muted-foreground hover:text-destructive underline ml-auto">
-                    reset
-                  </button>
-                )}
-              </p>
-              <p className="text-[10px] text-muted-foreground">
-                Ajoute chaque coût ponctuel — le champ se vide après pour en rentrer un autre.
-              </p>
-            </div>
-            <div className="flex gap-1 items-center">
+          {/* Dépenses extra du mois — items individuels avec label + PDF (relevé bancaire) optionnel */}
+          <div className="px-3 py-2.5 mt-2 rounded-lg border border-dashed border-amber-500/30 bg-amber-500/[0.03] space-y-2">
+            <p className="text-sm font-medium text-foreground flex items-center gap-2">
+              Dépenses extra ce mois
+              {extraExpenses > 0 && (
+                <span className="text-amber-400 font-semibold">· Total : {formatCurrency(extraExpenses)}</span>
+              )}
+            </p>
+
+            {extraExpenseItems.length > 0 && (
+              <div className="space-y-1.5">
+                {extraExpenseItems.map((item) => (
+                  <div key={item.id} className="flex items-center gap-2 text-sm">
+                    <span className="flex-1 text-muted-foreground truncate">{item.label}</span>
+                    {item.receipt_url && (
+                      <a href={item.receipt_url} target="_blank" rel="noopener noreferrer"
+                        className="text-muted-foreground hover:text-primary transition-colors" title="Voir le PDF joint">
+                        <FileText className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                    <span className="text-amber-400">{formatCurrency(item.amount)}</span>
+                    <button onClick={() => deleteExtraExpense.mutate(item.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Input
+                placeholder="C'est quoi la dépense ?"
+                value={newExtraExpense.label}
+                onChange={(e) => setNewExtraExpense((p) => ({ ...p, label: e.target.value }))}
+                className="h-8 text-xs flex-1 min-w-[140px]"
+              />
               <Input
                 type="number"
-                value={newExtraExp}
-                onChange={(e) => setNewExtraExp(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addExtraExpense(); } }}
-                placeholder="0"
-                className="h-8 w-24 text-sm font-bold text-right"
+                placeholder="$"
+                value={newExtraExpense.amount}
+                onChange={(e) => setNewExtraExpense((p) => ({ ...p, amount: e.target.value }))}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submitExtraExpense(); } }}
+                className="h-8 w-20 text-xs text-right"
               />
-              <Button size="sm" className="h-8 px-3 text-xs" onClick={addExtraExpense}
-                disabled={!newExtraExp || parseFloat(newExtraExp) === 0}>
-                +
+              <label className={`h-8 px-2 inline-flex items-center gap-1 text-xs rounded-md border cursor-pointer transition-colors ${newExtraExpense.file ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}
+                title="Joindre un PDF (relevé bancaire, reçu...)">
+                <Paperclip className="w-3.5 h-3.5" />
+                {newExtraExpense.file ? newExtraExpense.file.name.slice(0, 14) : "PDF"}
+                <input type="file" accept="application/pdf" className="hidden"
+                  onChange={(e) => setNewExtraExpense((p) => ({ ...p, file: e.target.files?.[0] ?? null }))} />
+              </label>
+              <Button size="sm" className="h-8 px-3 text-xs" onClick={submitExtraExpense}
+                disabled={uploadingReceipt || !newExtraExpense.label.trim() || !newExtraExpense.amount || parseFloat(newExtraExpense.amount) === 0}>
+                {uploadingReceipt ? "..." : "Ajouter"}
               </Button>
             </div>
+            <p className="text-[10px] text-muted-foreground">
+              Le relevé bancaire PDF est optionnel — il sert juste de preuve pour bien recalculer dépenses et revenus plus tard.
+            </p>
           </div>
 
           <div className="pt-3 border-t border-border/40 space-y-1.5 text-sm">

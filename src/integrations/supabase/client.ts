@@ -120,6 +120,16 @@ export interface ExpenseItem {
   updated_at: string;
 }
 
+export interface ExtraExpenseItem {
+  id: string;
+  label: string;
+  amount: number;
+  receipt_url: string | null;
+  period_start: string;
+  period_end: string;
+  created_at: string;
+}
+
 export interface AgencySettings {
   id: string;
   name: string;
