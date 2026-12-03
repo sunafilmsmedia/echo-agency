@@ -130,6 +130,15 @@ export interface ExtraExpenseItem {
   created_at: string;
 }
 
+export interface ExtraRevenueItem {
+  id: string;
+  label: string;
+  amount: number;
+  period_start: string;
+  period_end: string;
+  created_at: string;
+}
+
 export interface SalaryEmployee {
   id: string;
   nom: string;

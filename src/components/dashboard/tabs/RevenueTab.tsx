@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useRevenueMetrics, useRevenueMetricsHistory, useRevenueMetricsYTD, useUpdateRevenueMetrics, useUpdateRevenueMetricsForPeriod } from "@/hooks/useRevenueMetrics";
 import { useExpenseItems, useCreateExpenseItem, useDeleteExpenseItem } from "@/hooks/useExpenseItems";
 import { useExtraExpenseItems, useCreateExtraExpenseItem, useDeleteExtraExpenseItem, uploadExpenseReceipt } from "@/hooks/useExtraExpenseItems";
+import { useExtraRevenueItems, useCreateExtraRevenueItem, useDeleteExtraRevenueItem } from "@/hooks/useExtraRevenueItems";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -36,18 +37,20 @@ export function RevenueTab() {
   const { data: ytd = [] } = useRevenueMetricsYTD();
   const { data: expenseItems = [] } = useExpenseItems();
   const { data: extraExpenseItems = [] } = useExtraExpenseItems();
+  const { data: extraRevenueItems = [] } = useExtraRevenueItems();
   const updateMetrics = useUpdateRevenueMetrics();
   const updateMetricsForPeriod = useUpdateRevenueMetricsForPeriod();
   const createExpense = useCreateExpenseItem();
   const deleteExpense = useDeleteExpenseItem();
   const createExtraExpense = useCreateExtraExpenseItem();
   const deleteExtraExpense = useDeleteExtraExpenseItem();
+  const createExtraRevenue = useCreateExtraRevenueItem();
+  const deleteExtraRevenue = useDeleteExtraRevenueItem();
 
-  // Accumulated extras for the current month (read-only display, comes from DB)
-  const extraRevenue  = metrics?.extra_revenue  ?? 0;
+  // Itemized extras for the current month (each one labeled, read from DB)
+  const extraRevenue  = extraRevenueItems.reduce((s, i) => s + i.amount, 0);
   const extraExpenses = extraExpenseItems.reduce((s, i) => s + i.amount, 0);
-  // Amount the user is about to ADD (resets after save so multiple extras can stack)
-  const [newExtraRev, setNewExtraRev] = useState<string>("");
+  const [newExtraRevenueItem, setNewExtraRevenueItem] = useState<{ label: string; amount: string }>({ label: "", amount: "" });
   const [newExtraExpense, setNewExtraExpense] = useState<{ label: string; amount: string; file: File | null }>({ label: "", amount: "", file: null });
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [mrrGoal, setMrrGoal] = useState(0);
@@ -118,41 +121,31 @@ export function RevenueTab() {
   const totalRevenue = mrr + extraRevenue;
   const netProfit = totalRevenue - totalExpenses;
 
-  // Auto-sync when expense items change (create/delete), recurring or extra —
-  // keeps revenue_metrics.extra_expenses/monthly_expenses current for history/YTD.
+  // Auto-sync when expense/revenue items change (create/delete), recurring or extra —
+  // keeps revenue_metrics.extra_expenses/extra_revenue/monthly_expenses current for history/YTD.
   useEffect(() => {
     if (!metrics) return;
     const catTotals: Record<string, number> = {};
     EXPENSE_CATEGORIES.forEach(({ key }) => {
       catTotals[key] = expenseItems.filter((i) => i.category === key).reduce((s, i) => s + i.amount, 0);
     });
-    updateMetrics.mutate({ extra_expenses: extraExpenses, monthly_expenses: recurringExpenses + extraExpenses, ...catTotals });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expenseItems, extraExpenseItems]);
-
-  // Add-to-current-total pattern: the input is a single new extra to ADD
-  // on top of the accumulated month total, then clears itself so multiple
-  // extras can be logged over the month.
-  const addExtraRevenue = () => {
-    const delta = parseFloat(newExtraRev);
-    if (!Number.isFinite(delta) || delta === 0) return;
-    const nextTotal = extraRevenue + delta;
-    updateMetrics.mutate({ extra_revenue: nextTotal }, {
-      onSuccess: () => {
-        toast.success(
-          delta > 0
-            ? `+ ${formatCurrency(delta)} ajoutés au revenu du mois (total extras : ${formatCurrency(nextTotal)})`
-            : `${formatCurrency(delta)} retirés du revenu du mois (total extras : ${formatCurrency(nextTotal)})`
-        );
-        setNewExtraRev("");
-      },
+    updateMetrics.mutate({
+      extra_expenses: extraExpenses,
+      extra_revenue: extraRevenue,
+      monthly_expenses: recurringExpenses + extraExpenses,
+      ...catTotals,
     });
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expenseItems, extraExpenseItems, extraRevenueItems]);
 
-  const resetExtraRevenue = () => {
-    if (!confirm(`Réinitialiser tous les extras de revenu de ce mois (${formatCurrency(extraRevenue)}) ?`)) return;
-    updateMetrics.mutate({ extra_revenue: 0 }, {
-      onSuccess: () => toast.success("Extras revenu réinitialisés"),
+  const submitExtraRevenue = () => {
+    const amount = parseFloat(newExtraRevenueItem.amount);
+    if (!newExtraRevenueItem.label.trim() || !Number.isFinite(amount) || amount === 0) return;
+    createExtraRevenue.mutate({ label: newExtraRevenueItem.label.trim(), amount }, {
+      onSuccess: () => {
+        toast.success(`+ ${formatCurrency(amount)} ajoutés au revenu du mois (${newExtraRevenueItem.label.trim()})`);
+        setNewExtraRevenueItem({ label: "", amount: "" });
+      },
     });
   };
 
@@ -394,36 +387,17 @@ export function RevenueTab() {
           </CardContent>
         </Card>
 
-        {/* Ajouter un extra — input vide qui s'accumule au total */}
+        {/* Extra revenu — résumé, le détail par entrée est plus bas */}
         <Card className={extraRevenue > 0 ? "border-emerald-500/40 bg-emerald-500/[0.03]" : ""}>
-          <CardContent className="pt-4 pb-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-muted-foreground">+ Extra revenu</p>
-              {extraRevenue > 0 && (
-                <button onClick={resetExtraRevenue}
-                  className="text-[9px] text-muted-foreground hover:text-destructive underline">
-                  reset
-                </button>
-              )}
-            </div>
-            <div className="flex gap-1">
-              <Input
-                type="number"
-                value={newExtraRev}
-                onChange={(e) => setNewExtraRev(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addExtraRevenue(); } }}
-                placeholder="0"
-                className="h-7 text-sm font-bold p-1"
-              />
-              <Button size="sm" className="h-7 px-2 text-xs" onClick={addExtraRevenue}
-                disabled={!newExtraRev || parseFloat(newExtraRev) === 0}>
-                Ajouter
-              </Button>
-            </div>
-            <p className="text-[10px] italic text-muted-foreground">
-              {extraRevenue > 0
-                ? <>Total extras : <span className="text-emerald-400 font-semibold">{formatCurrency(extraRevenue)}</span></>
-                : "Entrée pour ajouter au MRR"}
+          <CardContent className="pt-4 pb-4">
+            <p className="text-xs text-muted-foreground mb-1">Extra revenu</p>
+            <p className={`text-lg font-bold ${extraRevenue > 0 ? "text-emerald-400" : "text-foreground"}`}>
+              {formatCurrency(extraRevenue)}
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {extraRevenueItems.length > 0
+                ? `${extraRevenueItems.length} entrée${extraRevenueItems.length > 1 ? "s" : ""} ce mois`
+                : "Détail plus bas ↓"}
             </p>
           </CardContent>
         </Card>
@@ -450,6 +424,60 @@ export function RevenueTab() {
           </Card>
         ))}
       </div>
+
+      {/* Revenus extra du mois — items individuels avec label, comme les dépenses extra */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm flex items-center gap-2">
+            <DollarSign className="w-4 h-4 text-emerald-400" /> Revenus Extra
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="px-3 py-2.5 rounded-lg border border-dashed border-emerald-500/30 bg-emerald-500/[0.03] space-y-2">
+            <p className="text-sm font-medium text-foreground flex items-center gap-2">
+              Revenus extra ce mois
+              {extraRevenue > 0 && (
+                <span className="text-emerald-400 font-semibold">· Total : {formatCurrency(extraRevenue)}</span>
+              )}
+            </p>
+
+            {extraRevenueItems.length > 0 && (
+              <div className="space-y-1.5">
+                {extraRevenueItems.map((item) => (
+                  <div key={item.id} className="flex items-center gap-2 text-sm">
+                    <span className="flex-1 text-muted-foreground truncate">{item.label}</span>
+                    <span className="text-emerald-400">{formatCurrency(item.amount)}</span>
+                    <button onClick={() => deleteExtraRevenue.mutate(item.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Input
+                placeholder="C'est quoi le revenu ?"
+                value={newExtraRevenueItem.label}
+                onChange={(e) => setNewExtraRevenueItem((p) => ({ ...p, label: e.target.value }))}
+                className="h-8 text-xs flex-1 min-w-[140px]"
+              />
+              <Input
+                type="number"
+                placeholder="$"
+                value={newExtraRevenueItem.amount}
+                onChange={(e) => setNewExtraRevenueItem((p) => ({ ...p, amount: e.target.value }))}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submitExtraRevenue(); } }}
+                className="h-8 w-20 text-xs text-right"
+              />
+              <Button size="sm" className="h-8 px-3 text-xs" onClick={submitExtraRevenue}
+                disabled={!newExtraRevenueItem.label.trim() || !newExtraRevenueItem.amount || parseFloat(newExtraRevenueItem.amount) === 0}>
+                Ajouter
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Revenue chart */}
       <Card>
