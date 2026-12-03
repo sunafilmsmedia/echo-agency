@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserCircle, TrendingUp, Settings,
-  MessagesSquare, Trophy, BarChart3, MapPin, Clapperboard, Scissors,
+  MessagesSquare, Trophy, BarChart3, MapPin, Clapperboard, Scissors, Wallet,
 } from "lucide-react";
 
 // Onglets du dashboard — partagé entre la sidebar et le choix des accès employés.
@@ -15,6 +15,7 @@ export const DEFAULT_SIDEBAR_ITEMS = [
   // Retirés pour l'instant (code gardé) : advisors (Marketing Advisors), soumissions (Soumissions)
   { id: "team",      label: "Équipe & Canaux",    icon: MessagesSquare,  protected: false },
   { id: "kpi",       label: "KPI Équipe",         icon: Trophy,          protected: true  },
+  { id: "salaires",  label: "Salaires",           icon: Wallet,          protected: true  },
   { id: "resultats", label: "Résultats",          icon: BarChart3,       protected: false },
   { id: "settings",  label: "Settings",           icon: Settings,        protected: false },
 ];

@@ -130,6 +130,40 @@ export interface ExtraExpenseItem {
   created_at: string;
 }
 
+export interface SalaryEmployee {
+  id: string;
+  nom: string;
+  piste: "marketing" | "montage" | "videaste";
+  echelon: number;
+  bande: number;
+  salaire_annuel: number;
+  date_entree: string;
+  date_echelon: string;
+  date_bande: string | null;
+  derniere_revision: string | null;
+  ajustement_acquis: number;
+  revision_reportee_au: string | null;
+  created_at: string;
+}
+
+export interface SalaryRevisionHistoryRow {
+  id: string;
+  employee_id: string;
+  date: string;
+  statut: string;
+  titre: string;
+  echelon_avant: number;
+  echelon_apres: number;
+  bande_avant: number;
+  bande_apres: number;
+  salaire_avant: number;
+  salaire_apres: number;
+  hausse: number;
+  ajustement_acquis: number;
+  raison: string;
+  created_at: string;
+}
+
 export interface AgencySettings {
   id: string;
   name: string;

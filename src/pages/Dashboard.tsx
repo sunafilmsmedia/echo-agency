@@ -20,6 +20,7 @@ import { AdvisorsTab } from "@/components/dashboard/tabs/AdvisorsTab";
 import { SettingsTab } from "@/components/dashboard/tabs/SettingsTab";
 import { TeamTab } from "@/components/dashboard/tabs/TeamTab";
 import { KpiTab } from "@/components/dashboard/tabs/KpiTab";
+import { SalairesTab } from "@/components/dashboard/tabs/SalairesTab";
 import { ResultatsTab } from "@/components/dashboard/tabs/ResultatsTab";
 import { useAgencySettings } from "@/hooks/usePortal";
 import { useMyAccess } from "@/hooks/useTeamAccess";
@@ -177,6 +178,7 @@ export default function Dashboard() {
       case "soumissions": return <SoumissionsTab />;
       case "team":      return <TeamTab />;
       case "kpi":       return <KpiTab />;
+      case "salaires":  return <SalairesTab />;
       case "resultats": return <ResultatsTab />;
       case "settings":  return <SettingsTab />;
       default:          return <OverviewTab />;
