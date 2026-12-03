@@ -23,6 +23,7 @@ function toEmploye(row: SalaryEmployee): Employe {
 async function invalidateAll(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ["salary-employees"] });
   qc.invalidateQueries({ queryKey: ["salary-history"] });
+  qc.invalidateQueries({ queryKey: ["salary-history-all"] });
 }
 
 export function useSalaryEmployees() {
@@ -77,6 +78,22 @@ export function useSalaryHistory(employeeId: string | null) {
         .select("*")
         .eq("employee_id", employeeId!)
         .order("date", { ascending: false });
+      if (error) throw error;
+      return data as SalaryRevisionHistoryRow[];
+    },
+  });
+}
+
+// Toutes les révisions, tous employés confondus — pour le graphique de
+// progression comparé. Un seul fetch, regroupé par employé côté UI.
+export function useAllSalaryHistory() {
+  return useQuery({
+    queryKey: ["salary-history-all"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("salary_revision_history")
+        .select("*")
+        .order("date", { ascending: true });
       if (error) throw error;
       return data as SalaryRevisionHistoryRow[];
     },

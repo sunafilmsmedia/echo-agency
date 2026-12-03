@@ -1,23 +1,29 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Plus, Trash2, TrendingUp, Loader2 } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, TrendingUp, Loader2, Calculator, Users } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
+import {
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
+} from "recharts";
 import { useRevenueMetrics } from "@/hooks/useRevenueMetrics";
+import { useClients } from "@/hooks/useClients";
 import {
   useSalaryEmployees, useCreateSalaryEmployee, useDeleteSalaryEmployee,
-  useSalaryHistory, useApplyRevision,
+  useSalaryHistory, useAllSalaryHistory, useApplyRevision,
 } from "@/hooks/useSalaryEmployees";
+import type { SalaryRevisionHistoryRow } from "@/integrations/supabase/client";
 import { GRILLES, evaluerRevision, dateProchaineRevision, type Employe, type Piste, type Decision } from "@/lib/salaryGrid";
 
 const PISTE_LABEL: Record<Piste, string> = { marketing: "Marketing", montage: "Montage", videaste: "Vidéaste" };
+const CHART_COLORS = ["#34d399", "#60a5fa", "#f472b6", "#fbbf24", "#a78bfa", "#f87171", "#2dd4bf", "#fb923c"];
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -26,6 +32,53 @@ function today() {
 function titreActuel(e: Employe): string {
   const ech = GRILLES[e.piste].echelons.find((x) => x.id === e.echelon);
   return ech?.titre ?? `Échelon ${e.echelon}`;
+}
+
+// Fusionne l'historique de révisions (toutes personnes ou une seule) en une
+// série temporelle unique — une colonne par employé, points épars reliés
+// avec connectNulls pour dessiner la progression de chacun sur un même axe.
+function buildProgressionSeries(employes: Employe[], allHistory: SalaryRevisionHistoryRow[]) {
+  const parEmploye = new Map<string, SalaryRevisionHistoryRow[]>();
+  allHistory.forEach((h) => {
+    if (h.statut === "report") return; // aucun changement de salaire
+    const list = parEmploye.get(h.employee_id) ?? [];
+    list.push(h);
+    parEmploye.set(h.employee_id, list);
+  });
+
+  const merged = new Map<string, Record<string, number>>();
+  const setPoint = (date: string, nom: string, salaire: number) => {
+    merged.set(date, { ...(merged.get(date) ?? {}), [nom]: salaire });
+  };
+
+  employes.forEach((e) => {
+    const revisions = (parEmploye.get(e.id) ?? []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    if (revisions.length > 0) {
+      setPoint(e.dateEntree, e.nom, revisions[0].salaire_avant);
+      revisions.forEach((h) => setPoint(h.date, e.nom, h.salaire_apres));
+    } else {
+      setPoint(e.dateEntree, e.nom, e.salaireAnnuel);
+    }
+    setPoint(today(), e.nom, e.salaireAnnuel);
+  });
+
+  return Array.from(merged.keys()).sort().map((date) => ({ date, ...merged.get(date) }));
+}
+
+function dateLabel(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("fr-CA", { day: "2-digit", month: "short", year: "2-digit" });
+}
+
+// Combien de clients actifs (au revenu moyen actuel) il faut pour couvrir
+// une masse salariale mensuelle donnée — le coeur du simulateur d'affordabilité.
+function useAffordabilite() {
+  const { data: metrics } = useRevenueMetrics();
+  const { data: allClients = [] } = useClients();
+  const mrr = metrics?.total_revenue ?? 0;
+  const activeClients = allClients.filter((c) => c.status === "active").length;
+  const revenuMoyenParClient = activeClients > 0 ? mrr / activeClients : 0;
+  return { mrr, activeClients, revenuMoyenParClient };
 }
 
 // ── Ajouter un employé ───────────────────────────────────────────────────────
@@ -168,9 +221,8 @@ function DecisionCard({ decision, onApply, applying }: { decision: Decision; onA
 
 // ── Détail employé ───────────────────────────────────────────────────────────
 
-function EmployeDetail({ employe, onBack }: { employe: Employe; onBack: () => void }) {
-  const { data: metrics } = useRevenueMetrics();
-  const mrr = metrics?.total_revenue ?? 0;
+function EmployeDetail({ employe, employes, onBack }: { employe: Employe; employes: Employe[]; onBack: () => void }) {
+  const { mrr, activeClients, revenuMoyenParClient } = useAffordabilite();
   const { data: history } = useSalaryHistory(employe.id);
   const applyRevision = useApplyRevision();
   const deleteEmploye = useDeleteSalaryEmployee();
@@ -186,6 +238,22 @@ function EmployeDetail({ employe, onBack }: { employe: Employe; onBack: () => vo
   function calculer() {
     setDecision(evaluerRevision(employe, { moisAuNiveauSuivant, standardsTenus }, mrr, today()));
   }
+
+  // ── Simulateur d'affordabilité : "si on met ce salaire-là" ──────────────
+  const [salaireTest, setSalaireTest] = useState(String(employe.salaireAnnuel));
+  useEffect(() => {
+    if (decision && decision.statut !== "report") setSalaireTest(String(decision.nouveauSalaire));
+  }, [decision]);
+
+  const salaireTestNum = Number(salaireTest) || 0;
+  const autresSalaires = employes.filter((e) => e.id !== employe.id).reduce((s, e) => s + e.salaireAnnuel, 0);
+  const masseSalarialeMensuelle = (autresSalaires + salaireTestNum) / 12;
+  const pctDuMrr = mrr > 0 ? (masseSalarialeMensuelle / mrr) * 100 : 0;
+  const clientsNecessaires = revenuMoyenParClient > 0 ? Math.ceil(masseSalarialeMensuelle / revenuMoyenParClient) : 0;
+  const deltaClients = clientsNecessaires - activeClients;
+
+  // Progression de ce seul employé, pour le petit graphique sous sa fiche.
+  const progression = buildProgressionSeries([employe], history ?? []);
 
   async function appliquer() {
     if (!decision) return;
@@ -224,6 +292,78 @@ function EmployeDetail({ employe, onBack }: { employe: Employe; onBack: () => vo
           <div className={`rounded-lg p-3 text-sm ${due ? "bg-amber-500/10 text-amber-400" : "bg-muted/40 text-muted-foreground"}`}>
             {due ? "Révision due — prochaine le " : "Prochaine révision le "}{dateRevision}
           </div>
+        </CardContent>
+      </Card>
+
+      {progression.length > 1 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-primary" /> Progression — {employe.nom}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={160}>
+              <LineChart data={progression}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(240 5% 18%)" />
+                <XAxis dataKey="date" tickFormatter={dateLabel} tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} />
+                <YAxis tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+                <Tooltip
+                  labelFormatter={dateLabel}
+                  contentStyle={{ backgroundColor: "hsl(240 6% 9%)", border: "1px solid hsl(240 5% 18%)", borderRadius: 8 }}
+                  formatter={(v: number) => [formatCurrency(v), employe.nom]}
+                />
+                <Line type="stepAfter" dataKey={employe.nom} stroke={CHART_COLORS[0]} strokeWidth={2} dot connectNulls />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardContent className="p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="font-semibold text-sm flex items-center gap-1.5">
+              <Calculator className="w-4 h-4 text-primary" /> Simulateur d'affordabilité
+            </h4>
+            {salaireTestNum !== employe.salaireAnnuel && (
+              <button onClick={() => setSalaireTest(String(employe.salaireAnnuel))}
+                className="text-[10px] text-muted-foreground hover:text-foreground underline">
+                reset au salaire actuel
+              </button>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label>Salaire annuel à tester</Label>
+            <Input type="number" value={salaireTest} onChange={(e) => setSalaireTest(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-sm pt-2 border-t border-border/40">
+            <div>
+              <p className="text-muted-foreground text-xs">Masse salariale équipe</p>
+              <p className="font-semibold">{formatCurrency(masseSalarialeMensuelle)}<span className="text-xs text-muted-foreground font-normal">/mois</span></p>
+            </div>
+            <div>
+              <p className="text-muted-foreground text-xs">% du MRR actuel</p>
+              <p className={`font-semibold ${pctDuMrr > 60 ? "text-destructive" : pctDuMrr > 40 ? "text-amber-400" : "text-emerald-400"}`}>
+                {Math.round(pctDuMrr)}%
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground text-xs">Revenu moyen / client</p>
+              <p className="font-semibold">{formatCurrency(revenuMoyenParClient)}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground text-xs">Clients requis pour payer l'équipe</p>
+              <p className="font-semibold">{clientsNecessaires}<span className="text-xs text-muted-foreground font-normal"> (actifs : {activeClients})</span></p>
+            </div>
+          </div>
+          {deltaClients !== 0 && (
+            <p className={`text-xs ${deltaClients > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+              {deltaClients > 0
+                ? `Il manque ${deltaClients} client${deltaClients > 1 ? "s" : ""} actif${deltaClients > 1 ? "s" : ""} pour couvrir ce salaire.`
+                : `Marge de ${Math.abs(deltaClients)} client${Math.abs(deltaClients) > 1 ? "s" : ""} au-delà du nécessaire.`}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -277,6 +417,8 @@ function EmployeDetail({ employe, onBack }: { employe: Employe; onBack: () => vo
 
 export function SalairesTab() {
   const { data: employes, isLoading } = useSalaryEmployees();
+  const { data: allHistory = [] } = useAllSalaryHistory();
+  const { mrr, activeClients, revenuMoyenParClient } = useAffordabilite();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
 
@@ -289,10 +431,16 @@ export function SalairesTab() {
   if (selected) {
     return (
       <div className="p-6 max-w-2xl mx-auto">
-        <EmployeDetail employe={selected} onBack={() => setSelectedId(null)} />
+        <EmployeDetail employe={selected} employes={employes ?? []} onBack={() => setSelectedId(null)} />
       </div>
     );
   }
+
+  const masseSalarialeAnnuelle = (employes ?? []).reduce((s, e) => s + e.salaireAnnuel, 0);
+  const masseSalarialeMensuelle = masseSalarialeAnnuelle / 12;
+  const pctDuMrr = mrr > 0 ? (masseSalarialeMensuelle / mrr) * 100 : 0;
+  const clientsNecessaires = revenuMoyenParClient > 0 ? Math.ceil(masseSalarialeMensuelle / revenuMoyenParClient) : 0;
+  const progression = buildProgressionSeries(employes ?? [], allHistory);
 
   return (
     <div className="p-6 max-w-2xl mx-auto space-y-4">
@@ -303,6 +451,76 @@ export function SalairesTab() {
         </div>
         <Button onClick={() => setShowAdd(true)}><Plus className="w-4 h-4 mr-1.5" /> Ajouter</Button>
       </div>
+
+      {(employes ?? []).length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Users className="w-4 h-4 text-primary" /> Masse salariale vs Revenu
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <p className="text-muted-foreground text-xs">Masse salariale</p>
+                <p className="font-semibold">{formatCurrency(masseSalarialeMensuelle)}<span className="text-xs text-muted-foreground font-normal">/mois</span></p>
+              </div>
+              <div>
+                <p className="text-muted-foreground text-xs">% du MRR actuel</p>
+                <p className={`font-semibold ${pctDuMrr > 60 ? "text-destructive" : pctDuMrr > 40 ? "text-amber-400" : "text-emerald-400"}`}>
+                  {Math.round(pctDuMrr)}%
+                </p>
+              </div>
+              <div>
+                <p className="text-muted-foreground text-xs">Revenu moyen / client</p>
+                <p className="font-semibold">{formatCurrency(revenuMoyenParClient)}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground text-xs">Clients requis pour payer l'équipe</p>
+                <p className="font-semibold">{clientsNecessaires}<span className="text-xs text-muted-foreground font-normal"> (actifs : {activeClients})</span></p>
+              </div>
+            </div>
+            <p className="text-[10px] text-muted-foreground italic">
+              Basé sur le MRR et le nombre de clients actifs actuels — le détail par personne (et le simulateur) est dans la fiche de chaque employé.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {progression.length > 1 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-primary" /> Progression de l'équipe
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={220}>
+              <LineChart data={progression}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(240 5% 18%)" />
+                <XAxis dataKey="date" tickFormatter={dateLabel} tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} />
+                <YAxis tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+                <Tooltip
+                  labelFormatter={dateLabel}
+                  contentStyle={{ backgroundColor: "hsl(240 6% 9%)", border: "1px solid hsl(240 5% 18%)", borderRadius: 8 }}
+                  formatter={(v: number, nom: string) => [formatCurrency(v), nom]}
+                />
+                {(employes ?? []).map((e, i) => (
+                  <Line key={e.id} type="stepAfter" dataKey={e.nom} stroke={CHART_COLORS[i % CHART_COLORS.length]} strokeWidth={2} dot={{ r: 2 }} connectNulls />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+            <div className="flex flex-wrap gap-3 mt-2">
+              {(employes ?? []).map((e, i) => (
+                <span key={e.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
+                  {e.nom}
+                </span>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="space-y-2">
         {(employes ?? []).map((e) => {
