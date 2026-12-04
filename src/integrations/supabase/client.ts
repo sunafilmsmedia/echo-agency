@@ -105,6 +105,7 @@ export interface RevenueMetrics {
   marketing_publicites: number;
   commodites: number;
   transport: number;
+  expense_items_snapshot: { category: string; label: string; amount: number }[];
   created_at: string;
   updated_at: string;
 }

@@ -19,10 +19,11 @@ async function invalidateAll(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ["revenue-metrics-history"] });
 }
 
-// Current month's extra revenue only — past months keep their already
-// recorded total in revenue_metrics.extra_revenue, untouched.
-export function useExtraRevenueItems() {
-  const { start, end } = currentPeriod();
+// Extra revenue for a given month — defaults to the current one. Past
+// months are never deleted, just not editable from the quick-add form;
+// pass an explicit period to look one up (see MonthDetail in RevenueTab).
+export function useExtraRevenueItems(period?: { start: string; end: string }) {
+  const { start, end } = period ?? currentPeriod();
   return useQuery({
     queryKey: ["extra-revenue-items", start],
     queryFn: async () => {

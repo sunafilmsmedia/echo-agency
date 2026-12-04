@@ -133,6 +133,7 @@ export function RevenueTab() {
       extra_expenses: extraExpenses,
       extra_revenue: extraRevenue,
       monthly_expenses: recurringExpenses + extraExpenses,
+      expense_items_snapshot: expenseItems.map((i) => ({ category: i.category, label: i.label, amount: i.amount })),
       ...catTotals,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -881,6 +882,102 @@ export function RevenueTab() {
   );
 }
 
+// Dernier jour du mois pour un period_start "YYYY-MM-01" — timezone-safe.
+function periodEndFor(periodStart: string) {
+  const [yearStr, monthStr] = periodStart.split("-");
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10);
+  const lastDay = new Date(year, month, 0).getDate();
+  return `${yearStr}-${monthStr}-${String(lastDay).padStart(2, "0")}`;
+}
+
+// Détail ligne par ligne d'un mois donné : dépenses récurrentes (instantané
+// pris au moment où ce mois était "en cours"), dépenses extra et revenus
+// extra pour cette période — pas juste le total agrégé.
+function MonthDetail({ periodStart, periodEnd, existing }: { periodStart: string; periodEnd: string; existing: any | null }) {
+  const { data: extraExpenseItems = [] } = useExtraExpenseItems({ start: periodStart, end: periodEnd });
+  const { data: extraRevenueItems = [] } = useExtraRevenueItems({ start: periodStart, end: periodEnd });
+  const recurring: { category: string; label: string; amount: number }[] = existing?.expense_items_snapshot ?? [];
+
+  const recurringByCategory = EXPENSE_CATEGORIES
+    .map(({ key, label }) => ({ label, items: recurring.filter((i) => i.category === key) }))
+    .filter((g) => g.items.length > 0);
+
+  const extraExpTotal = extraExpenseItems.reduce((s, i) => s + i.amount, 0);
+  const extraRevTotal = extraRevenueItems.reduce((s, i) => s + i.amount, 0);
+  const nothing = recurringByCategory.length === 0 && extraExpenseItems.length === 0 && extraRevenueItems.length === 0;
+
+  return (
+    <div className="mt-2 pt-2 border-t border-border/30 space-y-3 text-sm">
+      {recurringByCategory.length > 0 && (
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">Dépenses récurrentes</p>
+          <div className="space-y-2">
+            {recurringByCategory.map((g) => (
+              <div key={g.label}>
+                <p className="text-xs font-medium text-foreground/80 mb-1">{g.label}</p>
+                <div className="space-y-1 ml-2">
+                  {g.items.map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>{item.label}</span>
+                      <span>{formatCurrency(item.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {extraExpenseItems.length > 0 && (
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-amber-400 mb-1.5">
+            Dépenses extra · {formatCurrency(extraExpTotal)}
+          </p>
+          <div className="space-y-1">
+            {extraExpenseItems.map((item) => (
+              <div key={item.id} className="flex items-center justify-between text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  {item.label}
+                  {item.receipt_url && (
+                    <a href={item.receipt_url} target="_blank" rel="noopener noreferrer" className="hover:text-primary" title="Voir le PDF joint">
+                      <FileText className="w-3 h-3" />
+                    </a>
+                  )}
+                </span>
+                <span className="text-amber-400">{formatCurrency(item.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {extraRevenueItems.length > 0 && (
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5">
+            Revenus extra · {formatCurrency(extraRevTotal)}
+          </p>
+          <div className="space-y-1">
+            {extraRevenueItems.map((item) => (
+              <div key={item.id} className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{item.label}</span>
+                <span className="text-emerald-400">{formatCurrency(item.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {nothing && (
+        <p className="text-xs text-muted-foreground italic">
+          Aucun détail ligne par ligne enregistré pour ce mois — seuls les totaux ont été saisis.
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ── Editable monthly history card ─────────────────────────────────────────────
 
 function MonthlyHistoryCard({
@@ -893,22 +990,28 @@ function MonthlyHistoryCard({
   const [editing, setEditing] = useState<string | null>(null);
   const [editRevenue, setEditRevenue]   = useState("");
   const [editExpenses, setEditExpenses] = useState("");
+  const [openDetail, setOpenDetail] = useState<Set<string>>(new Set());
+  const toggleDetail = (period_start: string) => {
+    setOpenDetail((prev) => {
+      const next = new Set(prev);
+      next.has(period_start) ? next.delete(period_start) : next.add(period_start);
+      return next;
+    });
+  };
 
-  // Build all months of current year up to current month, most recent first
+  // 12 derniers mois glissants, le plus récent en premier — pas seulement
+  // l'année civile, sinon l'historique disparaît de la vue chaque janvier.
   const now = new Date();
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth() + 1; // 1-12
   // Build date strings manually to avoid UTC/local timezone shifts
-  const periodStartFor = (m: number) => `${currentYear}-${String(m).padStart(2, "0")}-01`;
-  const currentPeriodStart = periodStartFor(currentMonth);
+  const periodStartFor = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+  const currentPeriodStart = periodStartFor(now);
 
   const allMonths: { period_start: string; existing: any | null }[] = [];
-  for (let m = 1; m <= currentMonth; m++) {
-    const period_start = periodStartFor(m);
+  for (let i = 0; i < 12; i++) {
+    const period_start = periodStartFor(new Date(now.getFullYear(), now.getMonth() - i, 1));
     const existing = history.find((h: any) => h.period_start === period_start) ?? null;
     allMonths.push({ period_start, existing });
   }
-  allMonths.reverse();
 
   const monthLabel = (iso: string) => {
     const [y, mo] = iso.split("-").map(Number);
@@ -937,7 +1040,7 @@ function MonthlyHistoryCard({
       <CardHeader>
         <CardTitle className="text-sm flex items-center justify-between">
           <span className="flex items-center gap-2">
-            <History className="w-4 h-4 text-primary" /> Historique mensuel {currentYear} (modifiable)
+            <History className="w-4 h-4 text-primary" /> Historique mensuel — 12 derniers mois (modifiable)
           </span>
           <span className="text-xs text-muted-foreground font-normal">Corrige une valeur si elle est inexacte</span>
         </CardTitle>
@@ -952,6 +1055,7 @@ function MonthlyHistoryCard({
             const isCurrent  = period_start === currentPeriodStart;
             const isEditing  = editing === period_start;
             const isMissing  = !existing;
+            const isDetailOpen = openDetail.has(period_start);
 
             return (
               <div key={period_start} className="py-2.5">
@@ -985,12 +1089,20 @@ function MonthlyHistoryCard({
                         {isMissing ? "—" : formatCurrency(total)}
                       </span>
                       <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-primary"
+                        onClick={() => toggleDetail(period_start)} title="Voir le détail">
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isDetailOpen ? "rotate-180" : ""}`} />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-primary"
                         onClick={() => startEdit(period_start, existing)}>
                         <Pencil className="w-3 h-3" />
                       </Button>
                     </div>
                   )}
                 </div>
+
+                {isDetailOpen && !isEditing && (
+                  <MonthDetail periodStart={period_start} periodEnd={existing?.period_end ?? periodEndFor(period_start)} existing={existing} />
+                )}
 
                 {/* Inline edit form */}
                 {isEditing && (
