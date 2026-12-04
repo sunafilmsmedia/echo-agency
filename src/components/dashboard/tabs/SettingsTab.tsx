@@ -34,7 +34,6 @@ export function SettingsTab() {
   const [name, setName]           = useState("Mon Agence");
   const [slug, setSlug]           = useState("mon-agence");
   const [color, setColor]         = useState("#7c3aed");
-  const [scriptGpt, setScriptGpt] = useState("");
   const [brandGuide, setBrandGuide] = useState("");
   const [gammaKey, setGammaKey]   = useState("");
   const [showGammaKey, setShowGammaKey] = useState(false);
@@ -48,7 +47,6 @@ export function SettingsTab() {
     setName(agencyData.name);
     setSlug(agencyData.slug);
     setColor(agencyData.color);
-    setScriptGpt(agencyData.script_gpt_url ?? "");
     setBrandGuide(agencyData.brand_guide_url ?? "");
     setGammaKey(agencyData.gamma_api_key ?? "");
     setResendKey(agencyData.resend_api_key ?? "");
@@ -66,7 +64,6 @@ export function SettingsTab() {
       name:            name.trim() || "Mon Agence",
       slug:            cleanSlug,
       color,
-      script_gpt_url:  scriptGpt.trim() || null,
       brand_guide_url: brandGuide.trim() || null,
     }, {
       onSuccess: () => setSlug(cleanSlug),
@@ -187,15 +184,6 @@ export function SettingsTab() {
             </div>
           </div>
 
-          {/* Script GPT */}
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Lien GPT — Machine à scripts vidéo</Label>
-            <Input value={scriptGpt} onChange={(e) => setScriptGpt(e.target.value)}
-              placeholder="https://chatgpt.com/g/..." className="text-sm font-mono" />
-            <p className="text-[10px] text-muted-foreground">
-              Apparaîtra dans le portail de chaque client.
-            </p>
-          </div>
 
           {/* Brand guide */}
           <div className="space-y-1">

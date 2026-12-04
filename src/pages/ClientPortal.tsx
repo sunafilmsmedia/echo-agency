@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import {
   Lock, ArrowRight, LogOut, ExternalLink, DollarSign,
   FolderOpen, Lightbulb, Send, User, Sparkles, Calendar as CalendarIcon, Loader2,
-  Eye, Target, Trophy, TrendingUp, Wand2, BookOpen,
+  Eye, Target, Trophy, TrendingUp, Wand2, BookOpen, Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -157,7 +157,6 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
   const monthlyViews   = (client as any).monthly_views ?? undefined;
   const costPerLead    = (client as any).cost_per_lead ?? undefined;
   const driveUrl       = client.google_drive_url ?? undefined;
-  const scriptGptUrl   = agency.script_gpt_url ?? undefined;
   const brandGuideUrl  = agency.brand_guide_url ?? undefined;
   const agencyName     = agency.name;
   const agencyColor    = agency.color;
@@ -322,7 +321,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
             )}
           </div>
 
-          {/* Script GPT */}
+          {/* Skill de scripting — zip à téléverser dans Claude */}
           <div className="rounded-2xl border acc-border bg-card p-5 space-y-3 flex flex-col"
             style={{ background: `linear-gradient(135deg, ${agencyColor}08, transparent)` }}>
             <div className="flex items-center gap-2">
@@ -332,18 +331,16 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Machine à scripts vidéo</p>
             </div>
             <p className="text-sm text-foreground flex-1">
-              On te partage les idées dans ton carnet — utilise ce GPT pour les scripter quand tu veux participer.
+              On te partage les idées dans ton carnet — installe ce skill dans Claude pour les scripter quand tu veux participer.
             </p>
-            {scriptGptUrl ? (
-              <a href={scriptGptUrl} target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg acc-bg text-white text-sm font-semibold hover:opacity-90 transition-opacity self-start">
-                <Wand2 className="w-3.5 h-3.5" />
-                Ouvrir la machine à scripts
-                <ExternalLink className="w-3 h-3 opacity-80" />
-              </a>
-            ) : (
-              <p className="text-xs text-muted-foreground italic">Ton agence n'a pas encore configuré cette section.</p>
-            )}
+            <a href="/downloads/scripter-contenu.zip" download="scripter-contenu.zip"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg acc-bg text-white text-sm font-semibold hover:opacity-90 transition-opacity self-start">
+              <Download className="w-3.5 h-3.5" />
+              Télécharger le skill (.zip)
+            </a>
+            <p className="text-xs text-muted-foreground">
+              Garde le fichier zippé, puis téléverse-le dans les skills de ton compte Claude.
+            </p>
           </div>
 
           {/* Brand guide */}

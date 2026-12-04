@@ -493,7 +493,6 @@ export function ClientCenterTab() {
   const [agencyName, setAgencyName]   = useState("Mon Agence");
   const [agencySlug, setAgencySlug]   = useState("mon-agence");
   const [agencyColor, setAgencyColor] = useState("#7c3aed");
-  const [agencyScriptGpt, setAgencyScriptGpt]   = useState("");
   const [agencyBrandGuide, setAgencyBrandGuide] = useState("");
   const [editingAgency, setEditingAgency] = useState(false);
 
@@ -502,7 +501,6 @@ export function ClientCenterTab() {
     setAgencyName(agencyData.name);
     setAgencySlug(agencyData.slug);
     setAgencyColor(agencyData.color);
-    setAgencyScriptGpt(agencyData.script_gpt_url ?? "");
     setAgencyBrandGuide(agencyData.brand_guide_url ?? "");
   }, [agencyData]);
 
@@ -514,7 +512,6 @@ export function ClientCenterTab() {
       name:            agencyName.trim() || "Mon Agence",
       slug:            cleanSlug,
       color:           agencyColor,
-      script_gpt_url:  agencyScriptGpt.trim() || null,
       brand_guide_url: agencyBrandGuide.trim() || null,
     }, {
       onSuccess: () => { setAgencySlug(cleanSlug); setEditingAgency(false); }
@@ -651,15 +648,6 @@ export function ClientCenterTab() {
                         ))}
                       </div>
                     </div>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">
-                      Lien GPT — Machine à scripts vidéo
-                    </label>
-                    <Input value={agencyScriptGpt}
-                      onChange={(e) => setAgencyScriptGpt(e.target.value)}
-                      placeholder="https://chatgpt.com/g/..." className="h-9 text-xs font-mono" />
-                    <p className="text-[10px] text-muted-foreground">Apparaîtra dans le portail de chaque client pour qu'ils puissent scripter leurs vidéos.</p>
                   </div>
                   <div className="space-y-1">
                     <label className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">
