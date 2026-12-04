@@ -905,7 +905,11 @@ function MonthDetail({ periodStart, periodEnd, existing }: { periodStart: string
 
   const extraExpTotal = extraExpenseItems.reduce((s, i) => s + i.amount, 0);
   const extraRevTotal = extraRevenueItems.reduce((s, i) => s + i.amount, 0);
-  const nothing = recurringByCategory.length === 0 && extraExpenseItems.length === 0 && extraRevenueItems.length === 0;
+  // Mois d'avant l'itemisation des extras : seul le total a été gardé.
+  const extraExpUndetailed = extraExpenseItems.length === 0 ? (existing?.extra_expenses ?? 0) : 0;
+  const extraRevUndetailed = extraRevenueItems.length === 0 ? (existing?.extra_revenue ?? 0) : 0;
+  const nothing = recurringByCategory.length === 0 && extraExpenseItems.length === 0 && extraRevenueItems.length === 0
+    && extraExpUndetailed === 0 && extraRevUndetailed === 0;
 
   return (
     <div className="mt-2 pt-2 border-t border-border/30 space-y-3 text-sm">
@@ -915,7 +919,10 @@ function MonthDetail({ periodStart, periodEnd, existing }: { periodStart: string
           <div className="space-y-2">
             {recurringByCategory.map((g) => (
               <div key={g.label}>
-                <p className="text-xs font-medium text-foreground/80 mb-1">{g.label}</p>
+                <p className="text-xs font-medium text-foreground/80 mb-1 flex items-center justify-between">
+                  <span>{g.label}</span>
+                  <span>{formatCurrency(g.items.reduce((s, i) => s + i.amount, 0))}</span>
+                </p>
                 <div className="space-y-1 ml-2">
                   {g.items.map((item, idx) => (
                     <div key={idx} className="flex items-center justify-between text-xs text-muted-foreground">
@@ -966,6 +973,20 @@ function MonthDetail({ periodStart, periodEnd, existing }: { periodStart: string
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {extraExpUndetailed > 0 && (
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-muted-foreground italic">Dépenses extra — détail non conservé</span>
+          <span className="text-amber-400">{formatCurrency(extraExpUndetailed)}</span>
+        </div>
+      )}
+
+      {extraRevUndetailed > 0 && (
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-muted-foreground italic">Revenus extra — détail non conservé</span>
+          <span className="text-emerald-400">{formatCurrency(extraRevUndetailed)}</span>
         </div>
       )}
 
