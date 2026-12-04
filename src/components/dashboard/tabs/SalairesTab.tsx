@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Plus, Trash2, TrendingUp, Loader2, Calculator, Users } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, TrendingUp, Loader2, Calculator, Users, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
 import {
@@ -17,7 +17,7 @@ import { useRevenueMetrics } from "@/hooks/useRevenueMetrics";
 import { useClients } from "@/hooks/useClients";
 import {
   useSalaryEmployees, useCreateSalaryEmployee, useDeleteSalaryEmployee,
-  useSalaryHistory, useAllSalaryHistory, useApplyRevision,
+  useSalaryHistory, useAllSalaryHistory, useApplyRevision, useChangePoste,
 } from "@/hooks/useSalaryEmployees";
 import type { SalaryRevisionHistoryRow } from "@/integrations/supabase/client";
 import { GRILLES, evaluerRevision, dateProchaineRevision, type Employe, type Piste, type Decision } from "@/lib/salaryGrid";
@@ -219,6 +219,129 @@ function DecisionCard({ decision, onApply, applying }: { decision: Decision; onA
   );
 }
 
+// ── Modifier un employé (poste → salaire) ────────────────────────────────────
+
+// Salaire de la grille pour un poste : bande choisie, plus la croissance déjà acquise.
+function salaireGrille(piste: Piste, echelon: number, bande: number, ajustementAcquis: number): number {
+  const ech = GRILLES[piste].echelons.find((x) => x.id === echelon);
+  if (!ech) return 0;
+  const base = ech.bandes?.[bande] ?? ech.annuel;
+  return Math.round(base * (1 + ajustementAcquis));
+}
+
+function ModifierEmployeDialog({ employe, open, onOpenChange }: { employe: Employe; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const changePoste = useChangePoste();
+  const [nom, setNom] = useState(employe.nom);
+  const [piste, setPiste] = useState<Piste>(employe.piste);
+  const [echelon, setEchelon] = useState<number>(employe.echelon);
+  const [bande, setBande] = useState<number>(employe.bande ?? 0);
+  const [salaire, setSalaire] = useState(String(employe.salaireAnnuel));
+  const [dateEffet, setDateEffet] = useState(today());
+
+  // Repart de la fiche à chaque ouverture.
+  useEffect(() => {
+    if (!open) return;
+    setNom(employe.nom); setPiste(employe.piste); setEchelon(employe.echelon);
+    setBande(employe.bande ?? 0); setSalaire(String(employe.salaireAnnuel)); setDateEffet(today());
+  }, [open, employe]);
+
+  // Changer le poste recalcule le salaire selon la grille.
+  function choisir(p: Piste, e: number, b: number) {
+    setPiste(p); setEchelon(e); setBande(b);
+    setSalaire(String(salaireGrille(p, e, b, employe.ajustementAcquis)));
+  }
+
+  const ech = GRILLES[piste].echelons.find((x) => x.id === echelon);
+  const posteChange = piste !== employe.piste || echelon !== employe.echelon || bande !== (employe.bande ?? 0);
+  const salaireNum = Number(salaire) || 0;
+  const diff = salaireNum - employe.salaireAnnuel;
+
+  async function submit() {
+    if (!nom.trim()) { toast.error("Nom requis"); return; }
+    if (salaireNum <= 0) { toast.error("Salaire requis"); return; }
+    await changePoste.mutateAsync({
+      employe, nom: nom.trim(), piste, echelon, bande,
+      titre: ech?.titre ?? `Échelon ${echelon}`, salaireAnnuel: salaireNum, dateEffet,
+    });
+    onOpenChange(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Modifier {employe.nom}</DialogTitle></DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>Nom</Label>
+            <Input value={nom} onChange={(e) => setNom(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Piste</Label>
+            <Select value={piste} onValueChange={(v) => choisir(v as Piste, GRILLES[v as Piste].echelons[0].id, 0)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(Object.keys(GRILLES) as Piste[]).map((p) => (
+                  <SelectItem key={p} value={p}>{PISTE_LABEL[p]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Poste</Label>
+            <Select value={String(echelon)} onValueChange={(v) => choisir(piste, Number(v), 0)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {GRILLES[piste].echelons.map((x) => (
+                  <SelectItem key={x.id} value={String(x.id)}>{x.titre} — {formatCurrency(x.annuel)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {ech?.bandes && ech.bandes.length > 1 && (
+            <div className="space-y-1.5">
+              <Label>Bande</Label>
+              <Select value={String(bande)} onValueChange={(v) => choisir(piste, echelon, Number(v))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {ech.bandes.map((montant, i) => (
+                    <SelectItem key={i} value={String(i)}>Bande {i + 1} — {formatCurrency(montant)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Salaire annuel</Label>
+              <Input type="number" value={salaire} onChange={(e) => setSalaire(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Date d'effet</Label>
+              <Input type="date" value={dateEffet} onChange={(e) => setDateEffet(e.target.value)} />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {diff === 0
+              ? "Salaire inchangé."
+              : `${formatCurrency(employe.salaireAnnuel)} → ${formatCurrency(salaireNum)} (${diff > 0 ? "+" : "−"}${formatCurrency(Math.abs(diff))}/an).`}
+            {employe.ajustementAcquis > 0 && posteChange && ` Inclut la croissance acquise de ${Math.round(employe.ajustementAcquis * 100)} %.`}
+            {posteChange && " La prochaine révision repart de la date d'effet."}
+          </p>
+          {diff < 0 && (
+            <p className="text-xs text-amber-400">Ce poste paie moins que le salaire actuel — ajuste le montant si tu veux le garder.</p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+          <Button onClick={submit} disabled={changePoste.isPending}>
+            {changePoste.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Enregistrer"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Détail employé ───────────────────────────────────────────────────────────
 
 function EmployeDetail({ employe, employes, onBack }: { employe: Employe; employes: Employe[]; onBack: () => void }) {
@@ -226,6 +349,7 @@ function EmployeDetail({ employe, employes, onBack }: { employe: Employe; employ
   const { data: history } = useSalaryHistory(employe.id);
   const applyRevision = useApplyRevision();
   const deleteEmploye = useDeleteSalaryEmployee();
+  const [showEdit, setShowEdit] = useState(false);
 
   const mode = GRILLES[employe.piste].mode;
   const [moisAuNiveauSuivant, setMoisAuNiveauSuivant] = useState(0);
@@ -244,6 +368,12 @@ function EmployeDetail({ employe, employes, onBack }: { employe: Employe; employ
   useEffect(() => {
     if (decision && decision.statut !== "report") setSalaireTest(String(decision.nouveauSalaire));
   }, [decision]);
+
+  // La fiche a changé (poste ou salaire modifié) : la révision calculée ne vaut plus.
+  useEffect(() => {
+    setDecision(null);
+    setSalaireTest(String(employe.salaireAnnuel));
+  }, [employe.salaireAnnuel, employe.piste, employe.echelon, employe.bande]);
 
   const salaireTestNum = Number(salaireTest) || 0;
   const autresSalaires = employes.filter((e) => e.id !== employe.id).reduce((s, e) => s + e.salaireAnnuel, 0);
@@ -271,6 +401,7 @@ function EmployeDetail({ employe, employes, onBack }: { employe: Employe; employ
       <button onClick={onBack} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="w-4 h-4" /> Retour
       </button>
+      <ModifierEmployeDialog employe={employe} open={showEdit} onOpenChange={setShowEdit} />
 
       <Card>
         <CardContent className="p-5 space-y-4">
@@ -279,9 +410,14 @@ function EmployeDetail({ employe, employes, onBack }: { employe: Employe; employ
               <h3 className="text-lg font-bold">{employe.nom}</h3>
               <p className="text-sm text-muted-foreground">{titreActuel(employe)} · {PISTE_LABEL[employe.piste]}</p>
             </div>
-            <Button variant="ghost" size="icon" onClick={supprimer}>
-              <Trash2 className="w-4 h-4 text-destructive" />
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="icon" onClick={() => setShowEdit(true)} title="Modifier le poste">
+                <Pencil className="w-4 h-4" />
+              </Button>
+              <Button variant="ghost" size="icon" onClick={supprimer}>
+                <Trash2 className="w-4 h-4 text-destructive" />
+              </Button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div><p className="text-muted-foreground text-xs">Salaire actuel</p><p className="font-semibold">{formatCurrency(employe.salaireAnnuel)}/an</p></div>

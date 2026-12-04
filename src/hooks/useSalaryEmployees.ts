@@ -146,3 +146,50 @@ export function useApplyRevision() {
     onError: () => toast.error("Erreur lors de l'application de la révision"),
   });
 }
+
+// Changement de poste manuel (hors révision) : met la fiche sur le nouveau
+// poste et journalise le changement pour qu'il apparaisse dans l'historique
+// et sur le graphique de progression.
+export function useChangePoste() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ employe, nom, piste, echelon, bande, titre, salaireAnnuel, dateEffet }: {
+      employe: Employe; nom: string; piste: Piste; echelon: number; bande: number;
+      titre: string; salaireAnnuel: number; dateEffet: string;
+    }) => {
+      const posteChange = piste !== employe.piste || echelon !== employe.echelon || bande !== (employe.bande ?? 0);
+      const salaireChange = salaireAnnuel !== employe.salaireAnnuel;
+
+      const patch: Record<string, unknown> = { nom, salaire_annuel: salaireAnnuel };
+      if (posteChange) {
+        Object.assign(patch, {
+          piste, echelon, bande,
+          date_echelon: dateEffet, date_bande: dateEffet,
+          derniere_revision: dateEffet, revision_reportee_au: null,
+        });
+      }
+      const { error: updateError } = await supabase.from("salary_employees").update(patch).eq("id", employe.id);
+      if (updateError) throw updateError;
+
+      if (!posteChange && !salaireChange) return;
+      const { error: historyError } = await supabase.from("salary_revision_history").insert([{
+        employee_id: employe.id,
+        date: dateEffet,
+        statut: "changement_poste",
+        titre,
+        echelon_avant: employe.echelon,
+        echelon_apres: echelon,
+        bande_avant: employe.bande ?? 0,
+        bande_apres: bande,
+        salaire_avant: employe.salaireAnnuel,
+        salaire_apres: salaireAnnuel,
+        hausse: salaireAnnuel - employe.salaireAnnuel,
+        ajustement_acquis: employe.ajustementAcquis,
+        raison: posteChange ? "Changement de poste (modification manuelle)" : "Salaire ajusté manuellement",
+      }]);
+      if (historyError) throw historyError;
+    },
+    onSuccess: () => { invalidateAll(qc); toast.success("Employé mis à jour"); },
+    onError: () => toast.error("Erreur lors de la modification"),
+  });
+}
