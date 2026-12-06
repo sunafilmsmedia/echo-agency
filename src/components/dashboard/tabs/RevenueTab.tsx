@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { formatCurrency } from "@/lib/utils";
 import {
-  AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
+  AreaChart, Area, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
 import { ChevronDown, Plus, Trash2, TrendingUp, DollarSign, AlertTriangle, Zap, RefreshCw, Pencil, Check, X, History, Paperclip, FileText } from "lucide-react";
 import { useStripeRevenue } from "@/hooks/useStripeRevenue";
@@ -88,8 +88,48 @@ export function RevenueTab() {
     const denomForChurn = activeNow + churnedThisMonth;
     const churnRate = denomForChurn > 0 ? Math.round((churnedThisMonth / denomForChurn) * 100) : 0;
 
+    // ── Clients signés par mois ──────────────────────────────────
+    // Date de signature = la plus ancienne entre le début du contrat et la
+    // création de la fiche : les clients importés en lot gardent leur vrai
+    // début, ceux signés avant leur premier mois comptent au mois de la signature.
+    const ymKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const signings = new Map<string, number>();
+    allClients.forEach((c) => {
+      if (c.status === "pipeline") return; // pas encore signé
+      const created = c.created_at ? ymKey(new Date(c.created_at)) : null;
+      const start = c.contract_start_date ? c.contract_start_date.slice(0, 7) : null;
+      const key = created && start ? (start < created ? start : created) : (start ?? created);
+      if (key) signings.set(key, (signings.get(key) ?? 0) + 1);
+    });
+    const currentKey = ymKey(today);
+    const signingSeries = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(today.getFullYear(), today.getMonth() - (11 - i), 1);
+      const key = ymKey(d);
+      return {
+        key,
+        label: d.toLocaleDateString("fr-CA", { month: "short" }).replace(".", ""),
+        fullLabel: d.toLocaleDateString("fr-CA", { month: "long", year: "numeric" }),
+        count: signings.get(key) ?? 0,
+        current: key === currentKey,
+      };
+    });
+    // Moyenne sur les 6 derniers mois complets (le mois en cours fausserait la moyenne).
+    const last6 = signingSeries.filter((m) => !m.current).slice(-6);
+    const avgSignedPerMonth = last6.length > 0 ? +(last6.reduce((t, m) => t + m.count, 0) / last6.length).toFixed(1) : 0;
+    let bestMonth: { label: string; count: number } | null = null;
+    signings.forEach((count, key) => {
+      if (!bestMonth || count > bestMonth.count) {
+        const [y, m] = key.split("-").map(Number);
+        bestMonth = { label: new Date(y, m - 1, 1).toLocaleDateString("fr-CA", { month: "long", year: "numeric" }), count };
+      }
+    });
+
     return {
       clientsPerMonth: newThisMonth,
+      signedThisMonth: signings.get(currentKey) ?? 0,
+      avgSignedPerMonth,
+      bestMonth: bestMonth as { label: string; count: number } | null,
+      signingSeries,
       clientsPerWeek: +(newThisMonth / weeksElapsed).toFixed(1),
       churnRate,
       activeNow,
@@ -633,17 +673,54 @@ export function RevenueTab() {
               )}
             </MetricCell>
 
-            {/* Clients/semaine — auto */}
-            <MetricCell label="Clients/semaine" badge="Auto">
-              <p className="font-semibold text-sm text-primary">{growthAuto.clientsPerWeek}</p>
+            {/* Clients signés par mois — moyenne auto */}
+            <MetricCell label="Clients signés / mois" badge="Auto">
+              <p className="font-semibold text-sm text-primary">{growthAuto.avgSignedPerMonth}</p>
+              <p className="text-[10px] text-muted-foreground">moyenne des 6 derniers mois</p>
             </MetricCell>
           </div>
 
+          {/* Signatures par mois — 12 derniers mois */}
+          <div className="pt-3 border-t border-border/40 space-y-3">
+            <div className="grid grid-cols-2 gap-4">
+              <MetricCell label="Signés ce mois" badge="Auto">
+                <p className="font-semibold text-sm text-primary">{growthAuto.signedThisMonth}</p>
+              </MetricCell>
+              <MetricCell label="Meilleur mois" badge="Auto">
+                {growthAuto.bestMonth ? (
+                  <p className="font-semibold text-sm">
+                    {growthAuto.bestMonth.count} clients <span className="text-xs text-muted-foreground font-normal">— {growthAuto.bestMonth.label}</span>
+                  </p>
+                ) : (
+                  <p className="font-semibold text-sm">—</p>
+                )}
+              </MetricCell>
+            </div>
+            <ResponsiveContainer width="100%" height={130}>
+              <BarChart data={growthAuto.signingSeries}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(240 5% 18%)" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} />
+                <YAxis allowDecimals={false} width={24} tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} />
+                <Tooltip
+                  cursor={{ fill: "hsl(240 5% 18% / 0.4)" }}
+                  contentStyle={{ backgroundColor: "hsl(240 6% 9%)", border: "1px solid hsl(240 5% 18%)", borderRadius: 8 }}
+                  labelFormatter={(_, items) => items?.[0]?.payload?.fullLabel ?? ""}
+                  formatter={(v: number) => [v, "Clients signés"]}
+                />
+                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                  {growthAuto.signingSeries.map((m) => (
+                    <Cell key={m.key} fill="hsl(var(--primary))" fillOpacity={m.current ? 0.45 : 1} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+            <p className="text-[10px] text-muted-foreground">
+              Clients signés par mois, 12 derniers mois (mois en cours en pâle). Date = début de contrat ou ajout de la fiche, le plus ancien des deux.
+            </p>
+          </div>
+
           {/* Second row: auto-computed monthly stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-3 border-t border-border/40">
-            <MetricCell label="Nouveaux clients / mois" badge="Auto">
-              <p className="font-semibold text-sm text-primary">{growthAuto.clientsPerMonth}</p>
-            </MetricCell>
+          <div className="grid grid-cols-3 gap-4 pt-3 border-t border-border/40">
             <MetricCell label="Clients actifs" badge="Auto">
               <p className="font-semibold text-sm">{growthAuto.activeNow}</p>
             </MetricCell>
