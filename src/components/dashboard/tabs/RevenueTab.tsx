@@ -19,7 +19,7 @@ import { useCalendlyRdvCount } from "@/hooks/useCalendlyRdvCount";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useLostDealReasons } from "@/hooks/useLostDealReasons";
+import { useLostDealReasons, useRefreshFathomClosing } from "@/hooks/useLostDealReasons";
 
 const LOST_BLUE = "hsl(213 90% 60%)";
 
@@ -675,8 +675,8 @@ export function RevenueTab() {
               )}
             </MetricCell>
 
-            {/* Closing (%) — manuel */}
-            <MetricCell label="Closing (%)">
+            {/* Closing (%) — recalculé chaque lundi à partir des appels Fathom */}
+            <MetricCell label="Closing (%)" badge="Fathom">
               {editingMetrics ? (
                 <Input type="number" value={growthForm.closing_rate}
                   onChange={(e) => setGrowthForm({ ...growthForm, closing_rate: Number(e.target.value) })}
@@ -1281,6 +1281,21 @@ function LossReasonsDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   const max = Math.max(1, ...reasons.map((r) => r.count));
   const total = reasons[0]?.total_lost ?? reasons.reduce((t, r) => t + r.count, 0);
   const period = reasons[0]?.period_label;
+  const prospects = reasons[0]?.total_prospects;
+  const syncedAt = reasons[0]?.synced_at;
+  const refresh = useRefreshFathomClosing();
+  const qc = useQueryClient();
+  const launchRefresh = () =>
+    refresh.mutate(undefined, {
+      onSuccess: () => {
+        toast.success("Analyse lancée. Les chiffres seront à jour dans environ 2 minutes.");
+        setTimeout(() => {
+          qc.invalidateQueries({ queryKey: ["lost-deal-reasons"] });
+          qc.invalidateQueries({ queryKey: ["revenue-metrics"] });
+        }, 120000);
+      },
+      onError: () => toast.error("Impossible de lancer l'analyse Fathom."),
+    });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
@@ -1288,7 +1303,7 @@ function LossReasonsDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           <DialogTitle>Pourquoi on perd les clients</DialogTitle>
           <DialogDescription>
             Les 10 raisons les plus fréquentes chez les prospects qui n'ont pas signé
-            {total ? ` (${total} prospects` : ""}{period ? `, ${period})` : total ? ")" : ""}. Classées à partir des résumés d'appels de vente Fathom.
+            {total ? ` (${total} sur ${prospects ?? "?"} prospects` : ""}{period ? `, ${period})` : total ? ")" : ""}. Classées automatiquement à partir des résumés d'appels de vente Fathom, donc approximatives.
           </DialogDescription>
         </DialogHeader>
         {isLoading ? (
@@ -1314,6 +1329,17 @@ function LossReasonsDialog({ open, onOpenChange }: { open: boolean; onOpenChange
             ))}
           </ol>
         )}
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/40">
+          <p className="text-[11px] text-muted-foreground">
+            {syncedAt
+              ? `Mis à jour le ${new Date(syncedAt).toLocaleDateString("fr-CA", { day: "numeric", month: "long", year: "numeric" })}. Recalcul automatique chaque lundi.`
+              : "Recalcul automatique chaque lundi."}
+          </p>
+          <Button size="sm" variant="ghost" onClick={launchRefresh} disabled={refresh.isPending}>
+            <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+            Actualiser
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );
