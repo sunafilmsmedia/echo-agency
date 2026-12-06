@@ -22,6 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useLostDealReasons, useRefreshFathomClosing } from "@/hooks/useLostDealReasons";
 
 const LOST_BLUE = "hsl(213 90% 60%)";
+const COMPLETED_VIOLET = "hsl(262 70% 68%)";
 
 const EXPENSE_CATEGORIES = [
   { key: "salaires_employes",  label: "Salaires Employés" },
@@ -59,7 +60,6 @@ export function RevenueTab() {
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [mrrGoal, setMrrGoal] = useState(0);
   const [yearlyGoal, setYearlyGoal] = useState(0);
-  const [editingMetrics, setEditingMetrics] = useState(false);
   const [showLossReasons, setShowLossReasons] = useState(false);
   const [growthForm, setGrowthForm] = useState({ leads_per_week: 0, rdv_per_week: 0, closing_rate: 50, clients_per_week: 0 });
 
@@ -113,6 +113,15 @@ export function RevenueTab() {
       const key = ymKey(new Date(c.updated_at));
       losses.set(key, (losses.get(key) ?? 0) + 1);
     });
+    // Contrats terminés par mois : statut « Terminé », au mois de fin de contrat
+    // (ou du changement de statut si la date de fin manque ou est à venir).
+    const completions = new Map<string, number>();
+    allClients.forEach((c) => {
+      if (c.status !== "completed") return;
+      const end = c.contract_end_date ? c.contract_end_date.slice(0, 7) : null;
+      const key = end && end <= ymKey(today) ? end : c.updated_at ? ymKey(new Date(c.updated_at)) : null;
+      if (key) completions.set(key, (completions.get(key) ?? 0) + 1);
+    });
     const currentKey = ymKey(today);
     const signingSeries = Array.from({ length: 12 }, (_, i) => {
       const d = new Date(today.getFullYear(), today.getMonth() - (11 - i), 1);
@@ -123,6 +132,7 @@ export function RevenueTab() {
         fullLabel: d.toLocaleDateString("fr-CA", { month: "long", year: "numeric" }),
         count: signings.get(key) ?? 0,
         lost: -(losses.get(key) ?? 0), // négatif : barre vers le bas
+        completed: -(completions.get(key) ?? 0),
         current: key === currentKey,
       };
     });
@@ -266,10 +276,6 @@ export function RevenueTab() {
   const revenueGapNote = revenueGap > 0 ? ` · ${revenueGap} mois estimé${revenueGap > 1 ? "s" : ""} au run-rate` : "";
   const expenseGapNote = expenseGap > 0 ? ` · ${expenseGap} mois estimé${expenseGap > 1 ? "s" : ""} au run-rate` : "";
 
-  const saveGrowthMetrics = () => {
-    updateMetrics.mutate(growthForm);
-    setEditingMetrics(false);
-  };
 
   const toggleCategory = (key: string) => {
     setOpenCategories((prev) => {
@@ -640,50 +646,20 @@ export function RevenueTab() {
         <CardHeader>
           <CardTitle className="text-sm flex items-center justify-between">
             Métriques de Croissance
-            <Button size="sm" variant="ghost" onClick={() => editingMetrics ? saveGrowthMetrics() : setEditingMetrics(true)}>
-              {editingMetrics ? "Sauvegarder" : "Modifier"}
-            </Button>
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {/* Leads/semaine — manuel */}
-            <MetricCell label="Leads/semaine">
-              {editingMetrics ? (
-                <Input type="number" value={growthForm.leads_per_week}
-                  onChange={(e) => setGrowthForm({ ...growthForm, leads_per_week: Number(e.target.value) })}
-                  className="h-8 text-sm" />
-              ) : (
-                <p className="font-semibold text-sm">{growthForm.leads_per_week}</p>
-              )}
-            </MetricCell>
-
-            {/* RDV/semaine — Calendly auto */}
-            <MetricCell label="RDV/semaine" badge={
-              calendly.data ? "Calendly" :
-              calendly.isLoading ? "…" :
-              calendly.isError ? "Manuel" : "Manuel"
-            }>
-              {calendly.data ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            {/* RDV/semaine — affiché seulement quand Calendly le calcule */}
+            {calendly.data && (
+              <MetricCell label="RDV/semaine" badge="Calendly">
                 <p className="font-semibold text-sm text-primary">{calendly.data.perWeek}</p>
-              ) : editingMetrics ? (
-                <Input type="number" value={growthForm.rdv_per_week}
-                  onChange={(e) => setGrowthForm({ ...growthForm, rdv_per_week: Number(e.target.value) })}
-                  className="h-8 text-sm" />
-              ) : (
-                <p className="font-semibold text-sm">{growthForm.rdv_per_week}</p>
-              )}
-            </MetricCell>
+              </MetricCell>
+            )}
 
             {/* Closing (%) — recalculé chaque lundi à partir des appels Fathom */}
             <MetricCell label="Closing (%)" badge="Fathom">
-              {editingMetrics ? (
-                <Input type="number" value={growthForm.closing_rate}
-                  onChange={(e) => setGrowthForm({ ...growthForm, closing_rate: Number(e.target.value) })}
-                  className="h-8 text-sm" />
-              ) : (
-                <p className="font-semibold text-sm">{growthForm.closing_rate}%</p>
-              )}
+              <p className="font-semibold text-sm">{growthForm.closing_rate}%</p>
             </MetricCell>
 
             {/* Clients signés par mois — moyenne auto */}
@@ -709,7 +685,7 @@ export function RevenueTab() {
                 )}
               </MetricCell>
             </div>
-            <ResponsiveContainer width="100%" height={130}>
+            <ResponsiveContainer width="100%" height={190}>
               <BarChart data={growthAuto.signingSeries} stackOffset="sign">
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(240 5% 18%)" vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} />
@@ -719,7 +695,7 @@ export function RevenueTab() {
                   cursor={{ fill: "hsl(240 5% 18% / 0.4)" }}
                   contentStyle={{ backgroundColor: "hsl(240 6% 9%)", border: "1px solid hsl(240 5% 18%)", borderRadius: 8 }}
                   labelFormatter={(_, items) => items?.[0]?.payload?.fullLabel ?? ""}
-                  formatter={(v: number, name: string) => [Math.abs(v), name === "lost" ? "Clients perdus" : "Clients signés"]}
+                  formatter={(v: number, name: string) => [Math.abs(v), name === "lost" ? "Clients perdus" : name === "completed" ? "Contrats terminés" : "Clients signés"]}
                 />
                 <Bar dataKey="count" stackId="clients" radius={[4, 4, 0, 0]}>
                   {growthAuto.signingSeries.map((m) => (
@@ -731,14 +707,20 @@ export function RevenueTab() {
                     <Cell key={m.key} fill={LOST_BLUE} fillOpacity={m.current ? 0.45 : 1} />
                   ))}
                 </Bar>
+                <Bar dataKey="completed" stackId="clients" radius={[4, 4, 0, 0]}>
+                  {growthAuto.signingSeries.map((m) => (
+                    <Cell key={m.key} fill={COMPLETED_VIOLET} fillOpacity={m.current ? 0.45 : 1} />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
               <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-primary" />Clients signés</span>
               <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: LOST_BLUE }} />Clients perdus (vers le bas)</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: COMPLETED_VIOLET }} />Contrats terminés (vers le bas)</span>
             </div>
             <p className="text-[10px] text-muted-foreground">
-              12 derniers mois (mois en cours en pâle). Signé = début de contrat ou ajout de la fiche, le plus ancien des deux. Perdu = fiche passée au statut « Perdu » ; une fiche supprimée n'apparaît pas.
+              12 derniers mois (mois en cours en pâle). Signé = début de contrat ou ajout de la fiche, le plus ancien des deux. Perdu = fiche passée au statut « Perdu ». Terminé = fiche au statut « Terminé », au mois de fin de contrat. Une fiche supprimée n'apparaît pas.
             </p>
             <Button size="sm" variant="outline" onClick={() => setShowLossReasons(true)}>
               <AlertTriangle className="h-3.5 w-3.5 mr-1.5" />
@@ -767,12 +749,12 @@ export function RevenueTab() {
 
           {calendly.isError && (
             <p className="text-[10px] text-amber-400">
-              ⚠ Calendly non connecté ou clé invalide. Va dans Réglages pour l'activer.
+              ⚠ Calendly non connecté ou clé invalide : les RDV/semaine sont masqués. Va dans Réglages pour l'activer.
             </p>
           )}
           {!calendly.data && !calendly.isLoading && !calendly.isError && (
             <p className="text-[10px] text-muted-foreground italic">
-              💡 Connecte Calendly dans Réglages pour compter automatiquement tes RDV/semaine.
+              💡 Connecte Calendly dans Réglages pour afficher tes RDV/semaine, comptés automatiquement.
             </p>
           )}
         </CardContent>
