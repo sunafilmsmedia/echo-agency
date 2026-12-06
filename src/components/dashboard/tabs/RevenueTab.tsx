@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { formatCurrency } from "@/lib/utils";
 import {
-  AreaChart, Area, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
+  AreaChart, Area, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine,
 } from "recharts";
 import { ChevronDown, Plus, Trash2, TrendingUp, DollarSign, AlertTriangle, Zap, RefreshCw, Pencil, Check, X, History, Paperclip, FileText } from "lucide-react";
 import { useStripeRevenue } from "@/hooks/useStripeRevenue";
@@ -18,6 +18,10 @@ import { useClients } from "@/hooks/useClients";
 import { useCalendlyRdvCount } from "@/hooks/useCalendlyRdvCount";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useLostDealReasons } from "@/hooks/useLostDealReasons";
+
+const LOST_BLUE = "hsl(213 90% 60%)";
 
 const EXPENSE_CATEGORIES = [
   { key: "salaires_employes",  label: "Salaires Employés" },
@@ -56,6 +60,7 @@ export function RevenueTab() {
   const [mrrGoal, setMrrGoal] = useState(0);
   const [yearlyGoal, setYearlyGoal] = useState(0);
   const [editingMetrics, setEditingMetrics] = useState(false);
+  const [showLossReasons, setShowLossReasons] = useState(false);
   const [growthForm, setGrowthForm] = useState({ leads_per_week: 0, rdv_per_week: 0, closing_rate: 50, clients_per_week: 0 });
 
   // ─── Auto-computed growth metrics ────────────────────────────
@@ -101,6 +106,13 @@ export function RevenueTab() {
       const key = created && start ? (start < created ? start : created) : (start ?? created);
       if (key) signings.set(key, (signings.get(key) ?? 0) + 1);
     });
+    // Clients perdus par mois : statut « Perdu », au mois du changement de statut.
+    const losses = new Map<string, number>();
+    allClients.forEach((c) => {
+      if (c.status !== "lost" || !c.updated_at) return;
+      const key = ymKey(new Date(c.updated_at));
+      losses.set(key, (losses.get(key) ?? 0) + 1);
+    });
     const currentKey = ymKey(today);
     const signingSeries = Array.from({ length: 12 }, (_, i) => {
       const d = new Date(today.getFullYear(), today.getMonth() - (11 - i), 1);
@@ -110,6 +122,7 @@ export function RevenueTab() {
         label: d.toLocaleDateString("fr-CA", { month: "short" }).replace(".", ""),
         fullLabel: d.toLocaleDateString("fr-CA", { month: "long", year: "numeric" }),
         count: signings.get(key) ?? 0,
+        lost: -(losses.get(key) ?? 0), // négatif : barre vers le bas
         current: key === currentKey,
       };
     });
@@ -697,26 +710,40 @@ export function RevenueTab() {
               </MetricCell>
             </div>
             <ResponsiveContainer width="100%" height={130}>
-              <BarChart data={growthAuto.signingSeries}>
+              <BarChart data={growthAuto.signingSeries} stackOffset="sign">
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(240 5% 18%)" vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} />
-                <YAxis allowDecimals={false} width={24} tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} />
+                <YAxis allowDecimals={false} width={24} tick={{ fontSize: 10, fill: "hsl(215 15% 55%)" }} tickFormatter={(v: number) => String(Math.abs(v))} />
+                <ReferenceLine y={0} stroke="hsl(215 15% 40%)" />
                 <Tooltip
                   cursor={{ fill: "hsl(240 5% 18% / 0.4)" }}
                   contentStyle={{ backgroundColor: "hsl(240 6% 9%)", border: "1px solid hsl(240 5% 18%)", borderRadius: 8 }}
                   labelFormatter={(_, items) => items?.[0]?.payload?.fullLabel ?? ""}
-                  formatter={(v: number) => [v, "Clients signés"]}
+                  formatter={(v: number, name: string) => [Math.abs(v), name === "lost" ? "Clients perdus" : "Clients signés"]}
                 />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                <Bar dataKey="count" stackId="clients" radius={[4, 4, 0, 0]}>
                   {growthAuto.signingSeries.map((m) => (
                     <Cell key={m.key} fill="hsl(var(--primary))" fillOpacity={m.current ? 0.45 : 1} />
                   ))}
                 </Bar>
+                <Bar dataKey="lost" stackId="clients" radius={[4, 4, 0, 0]}>
+                  {growthAuto.signingSeries.map((m) => (
+                    <Cell key={m.key} fill={LOST_BLUE} fillOpacity={m.current ? 0.45 : 1} />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-primary" />Clients signés</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: LOST_BLUE }} />Clients perdus (vers le bas)</span>
+            </div>
             <p className="text-[10px] text-muted-foreground">
-              Clients signés par mois, 12 derniers mois (mois en cours en pâle). Date = début de contrat ou ajout de la fiche, le plus ancien des deux.
+              12 derniers mois (mois en cours en pâle). Signé = début de contrat ou ajout de la fiche, le plus ancien des deux. Perdu = fiche passée au statut « Perdu » ; une fiche supprimée n'apparaît pas.
             </p>
+            <Button size="sm" variant="outline" onClick={() => setShowLossReasons(true)}>
+              <AlertTriangle className="h-3.5 w-3.5 mr-1.5" />
+              Voir pourquoi on perd les clients
+            </Button>
           </div>
 
           {/* Second row: auto-computed monthly stats */}
@@ -735,6 +762,8 @@ export function RevenueTab() {
               }`}>{growthAuto.churnRate}%</p>
             </MetricCell>
           </div>
+
+          <LossReasonsDialog open={showLossReasons} onOpenChange={setShowLossReasons} />
 
           {calendly.isError && (
             <p className="text-[10px] text-amber-400">
@@ -1245,6 +1274,50 @@ function MonthlyHistoryCard({
   );
 }
 
+
+// Top des raisons pour lesquelles les prospects ne signent pas (appels de vente).
+function LossReasonsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { data: reasons = [], isLoading } = useLostDealReasons(open);
+  const max = Math.max(1, ...reasons.map((r) => r.count));
+  const total = reasons[0]?.total_lost ?? reasons.reduce((t, r) => t + r.count, 0);
+  const period = reasons[0]?.period_label;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Pourquoi on perd les clients</DialogTitle>
+          <DialogDescription>
+            Les 10 raisons les plus fréquentes chez les prospects qui n'ont pas signé
+            {total ? ` (${total} prospects` : ""}{period ? `, ${period})` : total ? ")" : ""}. Classées à partir des résumés d'appels de vente Fathom.
+          </DialogDescription>
+        </DialogHeader>
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground">Chargement…</p>
+        ) : reasons.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Aucune raison enregistrée pour l'instant.</p>
+        ) : (
+          <ol className="space-y-3">
+            {reasons.map((r, i) => (
+              <li key={r.id} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-sm font-semibold">{i + 1}. {r.label}</p>
+                  <p className="text-xs text-muted-foreground whitespace-nowrap">
+                    {r.count} {total ? `· ${Math.round((r.count / total) * 100)} %` : ""}
+                  </p>
+                </div>
+                <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                  <div className="h-full rounded-full" style={{ width: `${(r.count / max) * 100}%`, backgroundColor: LOST_BLUE }} />
+                </div>
+                {r.detail && <p className="text-xs text-muted-foreground">{r.detail}</p>}
+                {r.examples && <p className="text-[11px] text-muted-foreground/80 italic">{r.examples}</p>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function MetricCell({ label, badge, children }: { label: string; badge?: string; children: React.ReactNode }) {
   return (
