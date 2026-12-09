@@ -18,7 +18,7 @@ const TOOLS: ClaudeTool[] = [
         name: { type: "string", description: "Client or company name" },
         industry: { type: "string", description: "Industry or niche" },
         monthly_recurring_revenue: { type: "number", description: "Monthly retainer in USD" },
-        status: { type: "string", enum: ["active", "pipeline", "on_hold", "lost", "completed", "contract_broken"], description: "contract_broken = bris de contrat (le client a arrêté avant la fin)" },
+        status: { type: "string", enum: ["active", "pipeline", "on_hold", "completed", "contract_broken"], description: "contract_broken = bris de contrat (le client a arrêté avant la fin)" },
         contract_start_date: { type: "string", description: "YYYY-MM-DD" },
         contract_length_months: { type: "number", description: "Contract duration in months" },
         videos_per_month: { type: "number", description: "Videos delivered per month" },
@@ -37,7 +37,7 @@ const TOOLS: ClaudeTool[] = [
         name: { type: "string" },
         industry: { type: "string" },
         monthly_recurring_revenue: { type: "number" },
-        status: { type: "string", enum: ["active", "pipeline", "on_hold", "lost", "completed", "contract_broken"], description: "contract_broken = bris de contrat (le client a arrêté avant la fin)" },
+        status: { type: "string", enum: ["active", "pipeline", "on_hold", "completed", "contract_broken"], description: "contract_broken = bris de contrat (le client a arrêté avant la fin)" },
         contract_length_months: { type: "number" },
         videos_per_month: { type: "number" },
         notes: { type: "string" },
@@ -301,7 +301,7 @@ export async function sendMessage(
 Aujourd'hui : ${today}.
 
 TU AS ACCÈS EN LECTURE À TOUTES LES DONNÉES BUSINESS :
-- get_clients : tous les clients (actifs, pipeline, perdus, on_hold) avec MRR, contrats, notes, services
+- get_clients : tous les clients (actifs, pipeline, on_hold, complétés, bris de contrat) avec MRR, contrats, notes, services
 - get_revenue_metrics : mois en cours (MRR, extras, dépenses, dépenses extras, taux de closing, leads/sem, RDV/sem)
 - get_revenue_history(months=N) : historique jusqu'à 24 mois — pour analyser tendances et calculer croissance
 - get_expense_items : toutes les dépenses détaillées catégorisées

@@ -27,7 +27,6 @@ const STATUS_CONFIG: Record<ClientStatus, { label: string; variant: any }> = {
   active:    { label: "Actif",     variant: "success" },
   pipeline:  { label: "Pipeline",  variant: "default" },
   on_hold:   { label: "En pause",  variant: "warning" },
-  lost:      { label: "Perdu",     variant: "destructive" },
   contract_broken: { label: "Bris de contrat", variant: "destructive" },
   completed: { label: "Complété",  variant: "secondary" },
 };
@@ -510,7 +509,6 @@ function ClientAddDialog({ open, onClose }: { open: boolean; onClose: () => void
                 <SelectItem value="pipeline">Pipeline</SelectItem>
                 <SelectItem value="active">Actif</SelectItem>
                 <SelectItem value="on_hold">En pause</SelectItem>
-                <SelectItem value="lost">Perdu</SelectItem>
               </SelectContent>
             </Select>
             {activeBlocked && (
@@ -741,7 +739,6 @@ function ClientEditDialog({ client, onClose }: { client: Client; onClose: () => 
                 <SelectItem value="active">Actif</SelectItem>
                 <SelectItem value="pipeline">Pipeline</SelectItem>
                 <SelectItem value="on_hold">En pause</SelectItem>
-                <SelectItem value="lost">Perdu</SelectItem>
                 <SelectItem value="contract_broken">Bris de contrat</SelectItem>
                 <SelectItem value="completed">Complété</SelectItem>
               </SelectContent>
@@ -819,7 +816,7 @@ export function ClientsTab() {
 
   const active    = clients.filter((c) => c.status === "active");
   const pipeline  = clients.filter((c) => c.status === "pipeline");
-  const lost      = clients.filter((c) => ["lost", "contract_broken", "completed", "on_hold"].includes(c.status));
+  const lost      = clients.filter((c) => ["contract_broken", "completed", "on_hold"].includes(c.status));
 
   // Durée moyenne qu'un client reste avec nous : du 1er contrat signé
   // (contract_start_date) jusqu'à aujourd'hui s'il est encore là (actif / en pause),
@@ -834,7 +831,7 @@ export function ClientsTab() {
       if (c.status === "pipeline" || !c.contract_start_date) continue;
       const start = new Date(c.contract_start_date).getTime();
       let end = now;
-      const gone = c.status === "lost" || c.status === "completed" || c.status === "contract_broken";
+      const gone = c.status === "completed" || c.status === "contract_broken";
       if (c.status === "contract_broken") {
         // Bris de contrat : le client est parti à la date de l'arrêt, pas à la fin prévue.
         end = Math.min(now, new Date(c.contract_break_date ?? c.updated_at).getTime());

@@ -80,7 +80,7 @@ export function RevenueTab() {
       return d >= monthStart && d <= monthEnd && c.status === "active";
     }).length;
 
-    // Churn this month: ONLY clients passed to "lost" this month.
+    // Churn this month: ONLY clients en bris de contrat this month.
     // "on_hold" = pause temporaire → pas un churn.
     // "completed" = contrat terminé naturellement → pas un churn non plus.
     // Un bris de contrat compte aussi, à la date de l'arrêt.
@@ -88,7 +88,7 @@ export function RevenueTab() {
       c.status === "contract_broken" && c.contract_break_date
         ? new Date(`${c.contract_break_date}T12:00:00`)
         : c.updated_at ? new Date(c.updated_at) : null;
-    const isLost = (c: (typeof allClients)[number]) => c.status === "lost" || c.status === "contract_broken";
+    const isLost = (c: (typeof allClients)[number]) => c.status === "contract_broken";
     const churnedThisMonth = allClients.filter((c) => {
       const d = isLost(c) ? lostDate(c) : null;
       return !!d && d >= monthStart && d <= monthEnd;
@@ -112,7 +112,7 @@ export function RevenueTab() {
       const key = created && start ? (start < created ? start : created) : (start ?? created);
       if (key) signings.set(key, (signings.get(key) ?? 0) + 1);
     });
-    // Clients perdus par mois : statut « Perdu », au mois du changement de statut.
+    // Bris de contrat par mois, au mois de l'arrêt.
     const losses = new Map<string, number>();
     allClients.forEach((c) => {
       const d = isLost(c) ? lostDate(c) : null;
@@ -707,7 +707,7 @@ export function RevenueTab() {
                   cursor={{ fill: "hsl(240 5% 18% / 0.4)" }}
                   contentStyle={{ backgroundColor: "hsl(240 6% 9%)", border: "1px solid hsl(240 5% 18%)", borderRadius: 8 }}
                   labelFormatter={(_, items) => items?.[0]?.payload?.fullLabel ?? ""}
-                  formatter={(v: number, name: string) => [Math.abs(v), name === "lost" ? "Clients perdus" : name === "completed" ? "Contrats terminés" : "Clients signés"]}
+                  formatter={(v: number, name: string) => [Math.abs(v), name === "lost" ? "Bris de contrat" : name === "completed" ? "Contrats terminés" : "Clients signés"]}
                 />
                 <Bar dataKey="count" stackId="clients" radius={[4, 4, 0, 0]}>
                   {growthAuto.signingSeries.map((m) => (
@@ -728,11 +728,11 @@ export function RevenueTab() {
             </ResponsiveContainer>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
               <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-primary" />Clients signés</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: LOST_BLUE }} />Clients perdus (vers le bas)</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: LOST_BLUE }} />Bris de contrat (vers le bas)</span>
               <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: COMPLETED_VIOLET }} />Contrats terminés (vers le bas)</span>
             </div>
             <p className="text-[10px] text-muted-foreground">
-              12 derniers mois (mois en cours en pâle). Signé = début de contrat ou ajout de la fiche, le plus ancien des deux. Perdu = fiche au statut « Perdu » ou « Bris de contrat ». Terminé = fiche au statut « Terminé », au mois de fin de contrat. Une fiche supprimée n'apparaît pas.
+              12 derniers mois (mois en cours en pâle). Signé = début de contrat ou ajout de la fiche, le plus ancien des deux. Perdu = fiche au statut « Bris de contrat », au mois de l'arrêt. Terminé = fiche au statut « Terminé », au mois de fin de contrat. Une fiche supprimée n'apparaît pas.
             </p>
             <Button size="sm" variant="outline" onClick={() => setShowLossReasons(true)}>
               <AlertTriangle className="h-3.5 w-3.5 mr-1.5" />

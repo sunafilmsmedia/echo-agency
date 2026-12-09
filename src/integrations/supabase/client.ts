@@ -13,7 +13,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 // ─── Type definitions matching the database schema ───────────────────────────
 
-export type ClientStatus = "active" | "pipeline" | "on_hold" | "lost" | "completed" | "contract_broken";
+export type ClientStatus = "active" | "pipeline" | "on_hold" | "completed" | "contract_broken";
 
 export interface Client {
   id: string;

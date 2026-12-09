@@ -251,7 +251,7 @@ function ContentKpiDetail({ employee, onBack }: { employee: Employee; onBack: ()
   // Split clients into configured vs available
   const configuredClients = supabaseClients.filter(c => kpiConfig[c.id]);
   const availableClients  = supabaseClients.filter(c =>
-    !kpiConfig[c.id] && c.status !== "lost" && c.status !== "contract_broken" && c.status !== "completed"
+    !kpiConfig[c.id] && c.status !== "contract_broken" && c.status !== "completed"
   );
 
   const navigateQuarter = (delta: number) => {
@@ -972,7 +972,7 @@ function AdsKpiDetail({ employee, onBack }: { employee: Employee; onBack: () => 
 
   const configuredClients = supabaseClients.filter(isTracked);
   const availableClients  = supabaseClients.filter((c) =>
-    !isTracked(c) && c.status !== "lost" && c.status !== "contract_broken" && c.status !== "completed"
+    !isTracked(c) && c.status !== "contract_broken" && c.status !== "completed"
   );
 
   const navigateQuarter = (delta: number) => {
