@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   Lock, ArrowRight, LogOut, ExternalLink, DollarSign,
   FolderOpen, Lightbulb, Send, User, Sparkles, Calendar as CalendarIcon, Loader2,
@@ -41,6 +42,29 @@ function computeKpiSync(clientId: string, monthsBack = 3): KpiSync {
   if (values.length === 0) return { avgViews: null, monthsTracked: 0, latest: null, previous: null };
   const avg = Math.round(values.reduce((a, b) => a + b.views, 0) / values.length);
   return { avgViews: avg, monthsTracked: values.length, latest: values[0]?.views ?? null, previous: values[1]?.views ?? null };
+}
+
+// ── KPI mensuels du client, lus dans Supabase ─────────────────────────────────
+// Le portail tourne dans le navigateur du client : le localStorage de l'agence
+// n'y existe pas, donc on lit directement les lignes du mois.
+
+interface KpiMonthRow { year: number; month: number; views: number | null; leads: number | null; budget: number | null }
+
+function useClientKpiMonths(clientId: string) {
+  return useQuery({
+    queryKey: ["portal-kpi-months", clientId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("kpi_client_month")
+        .select("year, month, views, leads, budget")
+        .eq("client_id", clientId)
+        .order("year", { ascending: false })
+        .order("month", { ascending: false })
+        .limit(12);
+      if (error) throw error;
+      return (data ?? []) as KpiMonthRow[];
+    },
+  });
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -165,8 +189,26 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
   const addEntry = useAddJournalEntry();
   const [newEntry, setNewEntry] = useState("");
 
-  // KPI sync (still localStorage)
-  const kpi = useMemo(() => computeKpiSync(client.id, 3), [client.id]);
+  // KPI : lignes mensuelles Supabase d'abord, localStorage en secours.
+  const { data: kpiMonths = [] } = useClientKpiMonths(client.id);
+  const kpi = useMemo<KpiSync>(() => {
+    const withViews = kpiMonths.filter((r) => r.views != null).slice(0, 3);
+    if (withViews.length === 0) return computeKpiSync(client.id, 3);
+    return {
+      avgViews: Math.round(withViews.reduce((t, r) => t + (r.views ?? 0), 0) / withViews.length),
+      monthsTracked: withViews.length,
+      latest: withViews[0]?.views ?? null,
+      previous: withViews[1]?.views ?? null,
+    };
+  }, [kpiMonths, client.id]);
+
+  // Coût par lead du dernier mois qui a des leads et un budget.
+  const leadMonth = useMemo(() => {
+    const row = kpiMonths.find((r) => (r.leads ?? 0) > 0 && (r.budget ?? 0) > 0);
+    if (!row) return null;
+    const label = new Date(row.year, row.month - 1, 1).toLocaleDateString("fr-CA", { month: "long", year: "numeric" });
+    return { label, leads: row.leads as number, cpl: Number(row.budget) / (row.leads as number) };
+  }, [kpiMonths]);
   const displayedViews = kpi.avgViews ?? monthlyViews ?? null;
   const viewsFromKpi   = kpi.avgViews !== null;
   const trendPct = (kpi.latest !== null && kpi.previous !== null && kpi.previous > 0)
@@ -287,9 +329,17 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
               <div className="w-8 h-8 rounded-lg acc-bg-soft flex items-center justify-center">
                 <Target className="w-4 h-4 acc-c" />
               </div>
-              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Coût par lead moyen</p>
+              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{leadMonth ? "Coût par lead" : "Coût par lead moyen"}</p>
             </div>
-            {costPerLead !== undefined && costPerLead !== null ? (
+            {leadMonth ? (
+              <>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-2xl font-bold text-foreground">{leadMonth.cpl.toFixed(2)} $</span>
+                  <span className="text-xs text-muted-foreground">/ lead</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">{leadMonth.leads} leads en {leadMonth.label}</p>
+              </>
+            ) : costPerLead !== undefined && costPerLead !== null ? (
               <div className="flex items-baseline gap-1">
                 <span className="text-2xl font-bold text-foreground">${Number(costPerLead).toFixed(2)}</span>
                 <span className="text-xs text-muted-foreground">/ lead</span>
