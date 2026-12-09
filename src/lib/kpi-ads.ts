@@ -93,9 +93,9 @@ export function clientMonthSnapshot(clientId: string, monthOffset = 0): { views:
 }
 
 /** Month-over-month % change for a specific metric. null if either month lacks data. */
-export function clientMomChange(clientId: string, metric: "budget" | "leads" | "views" | "videos"): number | null {
-  const cur = clientMonthSnapshot(clientId, 0);
-  const prev = clientMonthSnapshot(clientId, 1);
+export function clientMomChange(clientId: string, metric: "budget" | "leads" | "views" | "videos", monthOffset = 0): number | null {
+  const cur = clientMonthSnapshot(clientId, monthOffset);
+  const prev = clientMonthSnapshot(clientId, monthOffset + 1);
   if (!cur || !prev) return null;
   const p = prev[metric];
   if (p === 0) return null;

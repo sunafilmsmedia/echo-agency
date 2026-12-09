@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useClients, useUpdateClient } from "@/hooks/useClients";
+import { useKpiSync } from "@/hooks/useKpiSync";
 import { useAgencySettings, useUpdateAgencySettings, useClientPortalCodes, useEnsureClientCode, useRegenerateClientCode, useResendClientInvite, useClientJournal, useAddJournalEntry } from "@/hooks/usePortal";
 import { EchoTintedLogo } from "@/components/EchoTintedLogo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -443,6 +444,16 @@ const SERVICE_LABELS: Record<string, { label: string; emoji: string }> = {
 const MONTHS_FR_SHORT = ["Jan","Fév","Mar","Avr","Mai","Juin","Juil","Août","Sept","Oct","Nov","Déc"];
 
 export function ClientCenterTab() {
+  // Les leads, budgets et vues viennent de Supabase via localStorage : on les
+  // charge ici aussi, sinon ils n'apparaissent qu'après un passage par l'onglet KPI.
+  useKpiSync();
+  const [, setKpiTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => setKpiTick((t) => t + 1);
+    window.addEventListener("kpi-hydrated", refresh);
+    return () => window.removeEventListener("kpi-hydrated", refresh);
+  }, []);
+
   const { data: clients = [] } = useClients();
   const updateClient = useUpdateClient();
   const activeClients = clients.filter((c) => c.status === "active");
@@ -728,16 +739,20 @@ export function ClientCenterTab() {
 
                       {/* This-month KPIs with MoM comparison */}
                       {(() => {
-                        const thisMonth = clientMonthSnapshot(client.id, 0);
+                        // Dernier mois qui a des données : en début de mois, le mois
+                        // courant est encore vide et les chiffres sont ceux du mois d'avant.
+                        const monthOffset = [0, 1, 2].find((o) => clientMonthSnapshot(client.id, o)) ?? 0;
+                        const thisMonth = clientMonthSnapshot(client.id, monthOffset);
                         const ads3m     = clientAdsTotals(client.id, 3);
                         const content3m = clientContentTotals(client.id, 3);
                         const avgCpl3m  = clientAvgCpl(client.id, 3);
                         const hasAny    = thisMonth || ads3m.months > 0 || content3m.months > 0;
                         if (!hasAny) return null;
 
-                        const mm = MONTHS_FR_SHORT[new Date().getMonth()];
-                        const leadsMoM  = clientMomChange(client.id, "leads");
-                        const budgetMoM = clientMomChange(client.id, "budget");
+                        const shown = new Date(new Date().getFullYear(), new Date().getMonth() - monthOffset, 1);
+                        const mm = MONTHS_FR_SHORT[shown.getMonth()];
+                        const leadsMoM  = clientMomChange(client.id, "leads", monthOffset);
+                        const budgetMoM = clientMomChange(client.id, "budget", monthOffset);
 
                         return (
                           <div className="mt-3 rounded-lg border border-border/40 bg-muted/10 px-3 py-2 space-y-1.5">
@@ -767,7 +782,7 @@ export function ClientCenterTab() {
                                 )}
                                 {thisMonth.cpl !== null && (
                                   <span className="text-foreground">
-                                    CPL : <span className="font-semibold">${thisMonth.cpl.toFixed(2)}</span>
+                                    Coût par lead : <span className="font-semibold">{thisMonth.cpl.toFixed(2)} $</span>
                                   </span>
                                 )}
                               </div>
@@ -789,7 +804,7 @@ export function ClientCenterTab() {
                                   <span>· {formatCurrency(ads3m.budget)} dépensé</span>
                                 )}
                                 {avgCpl3m !== null && (
-                                  <span>· CPL moyen ${avgCpl3m.toFixed(2)}</span>
+                                  <span>· coût par lead moyen {avgCpl3m.toFixed(2)} $</span>
                                 )}
                               </div>
                             )}
