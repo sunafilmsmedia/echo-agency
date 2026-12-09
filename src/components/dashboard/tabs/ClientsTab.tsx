@@ -11,7 +11,7 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatCurrency, formatDate, getContractEndDate, monthsUntil } from "@/lib/utils";
-import { Plus, Pencil, Trash2, ChevronDown, Video, Mail, MapPin } from "lucide-react";
+import { Plus, Pencil, Trash2, ChevronDown, Video, Mail, MapPin, FileX } from "lucide-react";
 import { toast } from "sonner";
 import type { Client, ClientStatus } from "@/integrations/supabase/client";
 import { KNOWN_QUEBEC_CITIES, lookupCityCoords } from "@/data/quebec-cities";
@@ -28,6 +28,7 @@ const STATUS_CONFIG: Record<ClientStatus, { label: string; variant: any }> = {
   pipeline:  { label: "Pipeline",  variant: "default" },
   on_hold:   { label: "En pause",  variant: "warning" },
   lost:      { label: "Perdu",     variant: "destructive" },
+  contract_broken: { label: "Bris de contrat", variant: "destructive" },
   completed: { label: "Complété",  variant: "secondary" },
 };
 
@@ -139,9 +140,60 @@ function ServicesPicker({
   );
 }
 
+// ─── Bris de contrat ──────────────────────────────────────────
+const todayIso = () => new Date().toLocaleDateString("en-CA");
+
+function BreakContractDialog({ client, open, onOpenChange }: { client: Client; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const update = useUpdateClient();
+  const [reason, setReason] = useState(client.contract_break_reason ?? "");
+  const [date, setDate] = useState(client.contract_break_date ?? todayIso());
+
+  const save = async () => {
+    if (!reason.trim()) {
+      toast.error("Indique la raison du bris de contrat.");
+      return;
+    }
+    await update.mutateAsync({
+      id: client.id,
+      status: "contract_broken",
+      contract_break_reason: reason.trim(),
+      contract_break_date: date || todayIso(),
+    });
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Bris de contrat — {client.name}</DialogTitle>
+        </DialogHeader>
+        <p className="text-xs text-muted-foreground">
+          Le client a arrêté son contrat avant la fin. Il comptera comme client perdu dans les revenus, le churn et les KPI.
+        </p>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label>Date de l'arrêt</Label>
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label>Raison *</Label>
+            <Textarea rows={3} placeholder="Pourquoi le client a arrêté son contrat ?" value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>Annuler</Button>
+          <Button variant="destructive" onClick={save} disabled={update.isPending}>Enregistrer le bris de contrat</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── ClientCard ───────────────────────────────────────────────
 function ClientCard({ client, onEdit, onDelete }: { client: Client; onEdit: () => void; onDelete: () => void }) {
   const updateStatus = useUpdateClientStatus();
+  const [showBreak, setShowBreak] = useState(false);
 
   // Empêche la transition vers 'active' si le client n'a pas d'email valide :
   // sans email, l'automation ne peut pas envoyer le code d'accès.
@@ -149,6 +201,11 @@ function ClientCard({ client, onEdit, onDelete }: { client: Client; onEdit: () =
     if (nextStatus === "active" && !isValidEmail(client.email ?? "")) {
       toast.error("Ajoute d'abord un email valide au client (nécessaire pour l'envoi automatique du code d'accès).");
       onEdit();
+      return;
+    }
+    // Un bris de contrat demande une raison : on passe par la petite fenêtre.
+    if (nextStatus === "contract_broken") {
+      setShowBreak(true);
       return;
     }
     updateStatus.mutate({ id: client.id, status: nextStatus });
@@ -212,6 +269,17 @@ function ClientCard({ client, onEdit, onDelete }: { client: Client; onEdit: () =
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        {client.status === "contract_broken" && (
+          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-xs space-y-0.5">
+            <p className="font-medium text-destructive flex items-center gap-1.5">
+              <FileX className="w-3.5 h-3.5" />
+              Bris de contrat{client.contract_break_date ? ` le ${formatDate(client.contract_break_date)}` : ""}
+            </p>
+            <p className="text-muted-foreground">{client.contract_break_reason || "Raison non précisée."}</p>
+          </div>
+        )}
+        <BreakContractDialog client={client} open={showBreak} onOpenChange={setShowBreak} />
 
         {/* Services row */}
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -497,6 +565,8 @@ function ClientEditDialog({ client, onClose }: { client: Client; onClose: () => 
     email: client.email || "",
     industry: client.industry || "",
     status: client.status,
+    contract_break_reason: client.contract_break_reason || "",
+    contract_break_date: client.contract_break_date || "",
     monthly_recurring_revenue: client.monthly_recurring_revenue?.toString() || "",
     contract_value: client.contract_value?.toString() || "",
     videos_per_month: client.videos_per_month?.toString() || "",
@@ -528,12 +598,21 @@ function ClientEditDialog({ client, onClose }: { client: Client; onClose: () => 
       toast.error("Format d'email invalide.");
       return;
     }
+    const broken = form.status === "contract_broken";
+    if (broken && !form.contract_break_reason.trim()) {
+      toast.error("Indique la raison du bris de contrat.");
+      return;
+    }
     await update.mutateAsync({
       id: client.id,
       name: form.name,
       email: emailFilled ? emailTrimmed : null,
       industry: form.industry || null,
       status: form.status as ClientStatus,
+      ...(broken ? {
+        contract_break_reason: form.contract_break_reason.trim(),
+        contract_break_date: form.contract_break_date || todayIso(),
+      } : {}),
       monthly_recurring_revenue: form.monthly_recurring_revenue ? Number(form.monthly_recurring_revenue) : null,
       contract_value: form.contract_value ? Number(form.contract_value) : null,
       videos_per_month: form.videos_per_month ? Number(form.videos_per_month) : 0,
@@ -663,6 +742,7 @@ function ClientEditDialog({ client, onClose }: { client: Client; onClose: () => 
                 <SelectItem value="pipeline">Pipeline</SelectItem>
                 <SelectItem value="on_hold">En pause</SelectItem>
                 <SelectItem value="lost">Perdu</SelectItem>
+                <SelectItem value="contract_broken">Bris de contrat</SelectItem>
                 <SelectItem value="completed">Complété</SelectItem>
               </SelectContent>
             </Select>
@@ -670,6 +750,18 @@ function ClientEditDialog({ client, onClose }: { client: Client; onClose: () => 
               <p className="text-[10px] text-destructive">Ajoute un email valide pour permettre le statut « Actif ».</p>
             )}
           </div>
+          {form.status === "contract_broken" && (
+            <div className="col-span-full space-y-3 rounded-md border border-destructive/30 bg-destructive/5 p-3">
+              <div className="space-y-1">
+                <Label>Date du bris de contrat</Label>
+                <Input type="date" value={form.contract_break_date || todayIso()} onChange={(e) => setForm({ ...form, contract_break_date: e.target.value })} />
+              </div>
+              <div className="space-y-1">
+                <Label>Raison du bris de contrat *</Label>
+                <Textarea rows={2} placeholder="Pourquoi le client a arrêté son contrat ?" value={form.contract_break_reason} onChange={(e) => setForm({ ...form, contract_break_reason: e.target.value })} />
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>MRR ($/mois)</Label>
@@ -727,7 +819,7 @@ export function ClientsTab() {
 
   const active    = clients.filter((c) => c.status === "active");
   const pipeline  = clients.filter((c) => c.status === "pipeline");
-  const lost      = clients.filter((c) => ["lost", "completed", "on_hold"].includes(c.status));
+  const lost      = clients.filter((c) => ["lost", "contract_broken", "completed", "on_hold"].includes(c.status));
 
   // Durée moyenne qu'un client reste avec nous : du 1er contrat signé
   // (contract_start_date) jusqu'à aujourd'hui s'il est encore là (actif / en pause),
@@ -742,12 +834,16 @@ export function ClientsTab() {
       if (c.status === "pipeline" || !c.contract_start_date) continue;
       const start = new Date(c.contract_start_date).getTime();
       let end = now;
-      if (c.status === "lost" || c.status === "completed") {
+      const gone = c.status === "lost" || c.status === "completed" || c.status === "contract_broken";
+      if (c.status === "contract_broken") {
+        // Bris de contrat : le client est parti à la date de l'arrêt, pas à la fin prévue.
+        end = Math.min(now, new Date(c.contract_break_date ?? c.updated_at).getTime());
+      } else if (gone) {
         const contractEnd = getContractEndDate(c.contract_start_date, c.contract_length_months, c.contract_end_date);
         end = Math.min(now, contractEnd ? new Date(contractEnd).getTime() : new Date(c.updated_at).getTime());
       }
       const months = Math.max(0, (end - start) / MS_PER_MONTH);
-      (c.status === "lost" || c.status === "completed" ? departed : stillHere).push(months);
+      (gone ? departed : stillHere).push(months);
     }
     const avg = (xs: number[]) => xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null;
     return {

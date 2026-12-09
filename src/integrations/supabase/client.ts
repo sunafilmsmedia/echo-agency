@@ -13,7 +13,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 // ─── Type definitions matching the database schema ───────────────────────────
 
-export type ClientStatus = "active" | "pipeline" | "on_hold" | "lost" | "completed";
+export type ClientStatus = "active" | "pipeline" | "on_hold" | "lost" | "completed" | "contract_broken";
 
 export interface Client {
   id: string;
@@ -37,6 +37,9 @@ export interface Client {
   longitude: number | null;
   shoot_team_id: string | null;
   edit_team_id: string | null;
+  // Bris de contrat : raison et date de l'arrêt (statut "contract_broken").
+  contract_break_reason?: string | null;
+  contract_break_date?: string | null;
   created_at: string;
   updated_at: string;
 }

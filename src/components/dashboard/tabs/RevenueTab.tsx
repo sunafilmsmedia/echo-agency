@@ -15,6 +15,7 @@ import {
 import { ChevronDown, Plus, Trash2, TrendingUp, DollarSign, AlertTriangle, Zap, RefreshCw, Pencil, Check, X, History, Paperclip, FileText } from "lucide-react";
 import { useStripeRevenue } from "@/hooks/useStripeRevenue";
 import { useClients } from "@/hooks/useClients";
+import type { Client } from "@/integrations/supabase/client";
 import { useCalendlyRdvCount } from "@/hooks/useCalendlyRdvCount";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -82,10 +83,15 @@ export function RevenueTab() {
     // Churn this month: ONLY clients passed to "lost" this month.
     // "on_hold" = pause temporaire → pas un churn.
     // "completed" = contrat terminé naturellement → pas un churn non plus.
+    // Un bris de contrat compte aussi, à la date de l'arrêt.
+    const lostDate = (c: (typeof allClients)[number]) =>
+      c.status === "contract_broken" && c.contract_break_date
+        ? new Date(`${c.contract_break_date}T12:00:00`)
+        : c.updated_at ? new Date(c.updated_at) : null;
+    const isLost = (c: (typeof allClients)[number]) => c.status === "lost" || c.status === "contract_broken";
     const churnedThisMonth = allClients.filter((c) => {
-      if (c.status !== "lost" || !c.updated_at) return false;
-      const d = new Date(c.updated_at);
-      return d >= monthStart && d <= monthEnd;
+      const d = isLost(c) ? lostDate(c) : null;
+      return !!d && d >= monthStart && d <= monthEnd;
     }).length;
 
     // Denominator = active + churned this month (clients that were "on the books" this month)
@@ -109,8 +115,9 @@ export function RevenueTab() {
     // Clients perdus par mois : statut « Perdu », au mois du changement de statut.
     const losses = new Map<string, number>();
     allClients.forEach((c) => {
-      if (c.status !== "lost" || !c.updated_at) return;
-      const key = ymKey(new Date(c.updated_at));
+      const d = isLost(c) ? lostDate(c) : null;
+      if (!d) return;
+      const key = ymKey(d);
       losses.set(key, (losses.get(key) ?? 0) + 1);
     });
     // Contrats terminés par mois : statut « Terminé », au mois de fin de contrat
@@ -147,7 +154,12 @@ export function RevenueTab() {
       }
     });
 
+    const brokenContracts = allClients
+      .filter((c) => c.status === "contract_broken")
+      .sort((a, b) => (b.contract_break_date ?? "").localeCompare(a.contract_break_date ?? ""));
+
     return {
+      brokenContracts,
       clientsPerMonth: newThisMonth,
       signedThisMonth: signings.get(currentKey) ?? 0,
       avgSignedPerMonth,
@@ -720,7 +732,7 @@ export function RevenueTab() {
               <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: COMPLETED_VIOLET }} />Contrats terminés (vers le bas)</span>
             </div>
             <p className="text-[10px] text-muted-foreground">
-              12 derniers mois (mois en cours en pâle). Signé = début de contrat ou ajout de la fiche, le plus ancien des deux. Perdu = fiche passée au statut « Perdu ». Terminé = fiche au statut « Terminé », au mois de fin de contrat. Une fiche supprimée n'apparaît pas.
+              12 derniers mois (mois en cours en pâle). Signé = début de contrat ou ajout de la fiche, le plus ancien des deux. Perdu = fiche au statut « Perdu » ou « Bris de contrat ». Terminé = fiche au statut « Terminé », au mois de fin de contrat. Une fiche supprimée n'apparaît pas.
             </p>
             <Button size="sm" variant="outline" onClick={() => setShowLossReasons(true)}>
               <AlertTriangle className="h-3.5 w-3.5 mr-1.5" />
@@ -745,7 +757,7 @@ export function RevenueTab() {
             </MetricCell>
           </div>
 
-          <LossReasonsDialog open={showLossReasons} onOpenChange={setShowLossReasons} />
+          <LossReasonsDialog open={showLossReasons} onOpenChange={setShowLossReasons} brokenContracts={growthAuto.brokenContracts} />
 
           {calendly.isError && (
             <p className="text-[10px] text-amber-400">
@@ -1258,7 +1270,7 @@ function MonthlyHistoryCard({
 
 
 // Top des raisons pour lesquelles les prospects ne signent pas (appels de vente).
-function LossReasonsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function LossReasonsDialog({ open, onOpenChange, brokenContracts }: { open: boolean; onOpenChange: (o: boolean) => void; brokenContracts: Client[] }) {
   const { data: reasons = [], isLoading } = useLostDealReasons(open);
   const max = Math.max(1, ...reasons.map((r) => r.count));
   const total = reasons[0]?.total_lost ?? reasons.reduce((t, r) => t + r.count, 0);
@@ -1288,6 +1300,21 @@ function LossReasonsDialog({ open, onOpenChange }: { open: boolean; onOpenChange
             {total ? ` (${total} sur ${prospects ?? "?"} prospects` : ""}{period ? `, ${period})` : total ? ")" : ""}. Classées automatiquement à partir des résumés d'appels de vente Fathom, donc approximatives.
           </DialogDescription>
         </DialogHeader>
+        {brokenContracts.length > 0 && (
+          <div className="space-y-2 rounded-md border border-border/60 p-3">
+            <p className="text-sm font-semibold">Bris de contrat ({brokenContracts.length})</p>
+            <ul className="space-y-1.5">
+              {brokenContracts.map((c) => (
+                <li key={c.id} className="text-xs">
+                  <span className="font-medium">{c.name}</span>
+                  {c.contract_break_date && <span className="text-muted-foreground"> · {c.contract_break_date}</span>}
+                  <p className="text-muted-foreground">{c.contract_break_reason || "Raison non précisée."}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[11px] text-muted-foreground">Clients qui ont arrêté leur contrat avant la fin. Les raisons ci-dessous concernent les prospects qui n'ont jamais signé.</p>
+          </div>
+        )}
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Chargement…</p>
         ) : reasons.length === 0 ? (

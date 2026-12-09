@@ -419,6 +419,7 @@ const statusColors: Record<string, string> = {
   pipeline: "default",
   on_hold: "warning",
   lost: "destructive",
+  contract_broken: "destructive",
   completed: "secondary",
 };
 
