@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useRevenueMetrics, useRevenueMetricsHistory, useRevenueMetricsYTD, useUpdateRevenueMetrics, useUpdateRevenueMetricsForPeriod } from "@/hooks/useRevenueMetrics";
+import { useRevenueMetrics, useRevenueMetricsHistory, useRevenueMetricsYTD, useUpdateRevenueMetrics, useUpdateRevenueMetricsForPeriod, useRevenueGoals, useSaveRevenueGoals } from "@/hooks/useRevenueMetrics";
 import { useExpenseItems, useCreateExpenseItem, useDeleteExpenseItem } from "@/hooks/useExpenseItems";
 import { useExtraExpenseItems, useCreateExtraExpenseItem, useDeleteExtraExpenseItem, uploadExpenseReceipt } from "@/hooks/useExtraExpenseItems";
 import { useExtraRevenueItems, useCreateExtraRevenueItem, useDeleteExtraRevenueItem } from "@/hooks/useExtraRevenueItems";
@@ -46,6 +46,8 @@ export function RevenueTab() {
   const { data: extraRevenueItems = [] } = useExtraRevenueItems();
   const updateMetrics = useUpdateRevenueMetrics();
   const updateMetricsForPeriod = useUpdateRevenueMetricsForPeriod();
+  const { data: savedGoals } = useRevenueGoals();
+  const saveGoals = useSaveRevenueGoals();
   const createExpense = useCreateExpenseItem();
   const deleteExpense = useDeleteExpenseItem();
   const createExtraExpense = useCreateExtraExpenseItem();
@@ -177,10 +179,20 @@ export function RevenueTab() {
   const [newExpense, setNewExpense] = useState<{ category: string; label: string; amount: string } | null>(null);
   const [openCategories, setOpenCategories] = useState<Set<string>>(new Set());
 
+  // Objectifs : dernier objectif sauvegardé, peu importe le mois.
+  useEffect(() => {
+    if (savedGoals) {
+      setMrrGoal(savedGoals.mrrGoal);
+      setYearlyGoal(savedGoals.yearlyGoal);
+    }
+  }, [savedGoals]);
+  const goalsDirty = !!savedGoals && (mrrGoal !== savedGoals.mrrGoal || yearlyGoal !== savedGoals.yearlyGoal);
+  const persistGoals = () => {
+    if (goalsDirty) saveGoals.mutate({ mrr_goal: mrrGoal, yearly_goal: yearlyGoal });
+  };
+
   useEffect(() => {
     if (metrics) {
-      setMrrGoal(metrics.mrr_goal ?? 0);
-      setYearlyGoal(metrics.yearly_goal ?? 0);
       setGrowthForm({
         leads_per_week: metrics.leads_per_week ?? 0,
         rdv_per_week: metrics.rdv_per_week ?? 0,
@@ -933,12 +945,13 @@ export function RevenueTab() {
           <CardContent className="space-y-4">
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="text-muted-foreground">MRR Goal</span>
+                <span className="text-muted-foreground">Objectif Mensuel</span>
                 <span>{formatCurrency(mrr)} / <Input
                   type="number"
                   value={mrrGoal}
                   onChange={(e) => setMrrGoal(Number(e.target.value))}
-                  onBlur={() => updateMetrics.mutate({ mrr_goal: mrrGoal })}
+                  onBlur={persistGoals}
+                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                   className="inline-block w-24 h-5 text-xs p-1"
                 /></span>
               </div>
@@ -951,7 +964,8 @@ export function RevenueTab() {
                   type="number"
                   value={yearlyGoal}
                   onChange={(e) => setYearlyGoal(Number(e.target.value))}
-                  onBlur={() => updateMetrics.mutate({ yearly_goal: yearlyGoal })}
+                  onBlur={persistGoals}
+                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                   className="inline-block w-24 h-5 text-xs p-1"
                 /></span>
               </div>

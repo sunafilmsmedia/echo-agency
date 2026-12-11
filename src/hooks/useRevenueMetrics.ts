@@ -119,3 +119,57 @@ export function useUpdateRevenueMetricsForPeriod() {
     onError: () => toast.error("Erreur lors de la sauvegarde du mois"),
   });
 }
+
+// ─── Objectifs (mensuel + annuel) ─────────────────────────────────────────
+// Les objectifs vivent sur la ligne du mois. Une nouvelle ligne de mois naît
+// sans objectif : on lit donc le dernier objectif connu, tous mois confondus,
+// pour qu'il reste en place tant qu'on ne le change pas.
+export function useRevenueGoals() {
+  return useQuery({
+    queryKey: ["revenue-goals"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("revenue_metrics")
+        .select("period_start, mrr_goal, yearly_goal")
+        .or("mrr_goal.not.is.null,yearly_goal.not.is.null")
+        .order("period_start", { ascending: false })
+        .limit(24);
+      if (error) throw error;
+      const rows = (data ?? []) as { mrr_goal: number | null; yearly_goal: number | null }[];
+      const mrrGoal = Number(rows.find((r) => r.mrr_goal != null)?.mrr_goal ?? 0);
+      const yearlyGoal = Number(rows.find((r) => r.yearly_goal != null)?.yearly_goal ?? 0);
+      return { mrrGoal, yearlyGoal };
+    },
+  });
+}
+
+// Sauvegarde les objectifs sur le mois courant (crée la ligne si elle manque).
+export function useSaveRevenueGoals() {
+  const qc = useQueryClient();
+  const { start, end } = currentPeriod();
+  return useMutation({
+    mutationFn: async (goals: { mrr_goal: number; yearly_goal: number }) => {
+      const { data: updated, error } = await supabase
+        .from("revenue_metrics")
+        .update(goals)
+        .eq("period_start", start)
+        .eq("period_end", end)
+        .select("id");
+      if (error) throw error;
+      if (!updated || updated.length === 0) {
+        const { error: insertError } = await supabase
+          .from("revenue_metrics")
+          .insert({ ...goals, period_start: start, period_end: end });
+        if (insertError) throw insertError;
+      }
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["revenue-goals"] });
+      qc.invalidateQueries({ queryKey: ["revenue-metrics"] });
+      qc.invalidateQueries({ queryKey: ["revenue-metrics-ytd"] });
+      qc.invalidateQueries({ queryKey: ["revenue-metrics-history"] });
+      toast.success("Objectifs sauvegardés");
+    },
+    onError: () => toast.error("Erreur lors de la sauvegarde des objectifs"),
+  });
+}

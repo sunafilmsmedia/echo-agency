@@ -1,5 +1,5 @@
 import { useClients } from "@/hooks/useClients";
-import { useRevenueMetrics, useRevenueMetricsYTD } from "@/hooks/useRevenueMetrics";
+import { useRevenueMetrics, useRevenueMetricsYTD, useRevenueGoals } from "@/hooks/useRevenueMetrics";
 import { useExpenseItems } from "@/hooks/useExpenseItems";
 import { formatCurrency, getDayOfYear, getContractEndDate, monthsUntil } from "@/lib/utils";
 import { Users, DollarSign, Target, TrendingUp, AlertTriangle, Clock, DollarSign as DollarIcon, TrendingDown, PauseCircle } from "lucide-react";
@@ -43,6 +43,7 @@ export function OverviewTab() {
   const { data: clients = [] } = useClients();
   const { data: metrics } = useRevenueMetrics();
   const { data: ytdMetrics = [] } = useRevenueMetricsYTD();
+  const { data: goals } = useRevenueGoals();
   const { data: expenseItems = [] } = useExpenseItems();
   const { data: agency } = useAgencySettings();
   const currentUser = useCurrentUser();
@@ -194,7 +195,9 @@ export function OverviewTab() {
   const clip = (x: number) => Math.max(0, Math.min(1, x));
 
   const clientsGoal = Math.max(activeClients.length + pipelineClients.length, 10);
-  const mrrGoal     = metrics?.mrr_goal && metrics.mrr_goal > 0 ? metrics.mrr_goal : Math.max(mrr * 1.25, 5000);
+  const savedMrrGoal    = goals?.mrrGoal ?? 0;
+  const savedYearlyGoal = goals?.yearlyGoal ?? 0;
+  const mrrGoal     = savedMrrGoal > 0 ? savedMrrGoal : Math.max(mrr * 1.25, 5000);
   const closingRate = metrics?.closing_rate ?? 50;
   const leadsWeek   = metrics?.leads_per_week ?? 0;
   const leadsGoal   = Math.max(leadsWeek * 1.5, 20);
@@ -211,7 +214,7 @@ export function OverviewTab() {
     {
       label: "MRR Récurrent",
       value: formatCurrency(mrr),
-      sub: metrics?.mrr_goal
+      sub: savedMrrGoal > 0
         ? `${Math.round(clip(mrr / mrrGoal) * 100)}% de ${formatCurrency(mrrGoal)}`
         : `Pipeline : ${formatCurrency(pipelineValue)}`,
       icon: DollarSign,
@@ -289,6 +292,35 @@ export function OverviewTab() {
                 </span>
               )}
             </div>
+
+            {/* Objectifs mensuel + annuel (définis dans l'onglet Revenus) */}
+            {(savedMrrGoal > 0 || savedYearlyGoal > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                {[
+                  { key: "month", label: "Objectif mensuel", current: mrr, goal: savedMrrGoal },
+                  { key: "year", label: `Objectif annuel ${currentYear}`, current: ytdTotal, goal: savedYearlyGoal },
+                ].filter((g) => g.goal > 0).map((g) => {
+                  const pct = Math.round((g.current / g.goal) * 100);
+                  return (
+                    <div key={g.key} className="rounded-xl border border-border/50 bg-background/40 p-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{g.label}</span>
+                        <span className="text-sm font-bold tabular-nums" style={{ color: agencyColor }}>{pct}%</span>
+                      </div>
+                      <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: agencyColor }}
+                        />
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-2 tabular-nums">
+                        <span className="font-semibold text-foreground">{formatCurrency(g.current)}</span> sur {formatCurrency(g.goal)}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* ─── Right column: bar chart par mois ─── */}
