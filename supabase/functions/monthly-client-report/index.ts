@@ -142,7 +142,7 @@ function buildEmail(o: {
   if (cur.leads != null && cur.leads > 0 && cur.budget != null && Number(cur.budget) > 0) {
     stats.push({ label: "Coût par lead", value: money(Number(cur.budget) / cur.leads), sub: "budget pub ÷ leads" });
   }
-  if (cur.closed != null && cur.closed > 0) stats.push({ label: "Clients closés", value: nf(cur.closed), sub: "selon ton CRM" });
+  // Les clients closés ne sont pas affichés pour l'instant (même règle que le portail).
 
   const statCells = stats.map((s) => `
           <td style="padding:6px;vertical-align:top;" width="${Math.floor(100 / stats.length)}%">

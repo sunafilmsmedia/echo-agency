@@ -223,13 +223,14 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
     const label = new Date(row.year, row.month - 1, 1).toLocaleDateString("fr-CA", { month: "long", year: "numeric" });
     return { label, leads: row.leads as number, cpl: Number(row.budget) / (row.leads as number) };
   }, [kpiMonths]);
-  // Résumé : mois en cours + cumul de l'année (leads et closés viennent du CRM).
+  // Résumé : mois en cours + cumul de l'année. Les clients closés ne sont pas
+  // affichés pour l'instant (peu de CRM marquent les ventes gagnées).
   const summary = useMemo(() => {
     const now = new Date();
     const year = now.getFullYear();
     const thisYear = kpiMonths.filter((r) => r.year === year);
     const current = thisYear.find((r) => r.month === now.getMonth() + 1);
-    const sum = (key: "leads" | "views" | "closed") =>
+    const sum = (key: "leads" | "views") =>
       thisYear.some((r) => r[key] != null) ? thisYear.reduce((t, r) => t + (r[key] ?? 0), 0) : null;
     return {
       year,
@@ -237,13 +238,11 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
       monthLeads: current?.leads ?? null,
       yearLeads: sum("leads"),
       yearViews: sum("views"),
-      yearClosed: sum("closed"),
     };
   }, [kpiMonths]);
   // Sans CRM accessible, il n'y a pas de leads : la carte du coût par lead est masquée.
   const showCpl = leadMonth !== null || (costPerLead !== undefined && costPerLead !== null);
   const hasLeads  = kpiMonths.some((r) => r.leads != null);
-  const hasClosed = kpiMonths.some((r) => r.closed != null);
   const displayedViews = kpi.avgViews ?? monthlyViews ?? null;
   const viewsFromKpi   = kpi.avgViews !== null;
   const trendPct = (kpi.latest !== null && kpi.previous !== null && kpi.previous > 0)
@@ -391,12 +390,11 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
         {(summary.yearLeads !== null || summary.yearViews !== null) && (
           <div className="rounded-2xl border border-border/50 bg-card p-5">
             <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-4">Ton résumé {summary.year}</p>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               {[
                 { label: `Leads en ${summary.monthLabel}`, value: summary.monthLeads, hint: "jusqu'à aujourd'hui" },
                 { label: `Leads en ${summary.year}`, value: summary.yearLeads, hint: summary.year === STATS_START.year ? "depuis novembre" : "depuis janvier" },
                 { label: `Vues en ${summary.year}`, value: summary.yearViews, hint: summary.year === STATS_START.year ? "depuis novembre" : "sur tes vidéos" },
-                { label: `Clients closés en ${summary.year}`, value: summary.yearClosed, hint: "selon ton CRM" },
               ].filter((s) => s.value !== null).map((s) => (
                 <div key={s.label}>
                   <p className="text-2xl font-bold text-foreground tabular-nums">
@@ -411,7 +409,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
         )}
 
         {/* Performances mois par mois — les colonnes venant du CRM (leads, coût
-            par lead, closés) n'apparaissent que si le client a ces données. */}
+            par lead) n'apparaissent que si le client a ces données. */}
         {kpiMonths.some((r) => r.leads != null || r.views != null) && (
           <div className="rounded-2xl border border-border/50 bg-card overflow-hidden">
             <div className="px-5 py-4 border-b border-border/40">
@@ -426,7 +424,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
                     {hasLeads && <th className="font-semibold px-3 py-2.5">Leads</th>}
                     <th className="font-semibold px-3 py-2.5">Vues</th>
                     {hasLeads && <th className="font-semibold px-3 py-2.5">Coût par lead</th>}
-                    {hasClosed && <th className="font-semibold px-5 py-2.5">Clients closés</th>}
+
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/30">
@@ -447,7 +445,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
                         {hasLeads && <td className="px-3 py-3 text-foreground font-semibold">{r.leads != null ? r.leads.toLocaleString("fr-CA") : "—"}</td>}
                         <td className="px-3 py-3 text-foreground">{r.views != null ? r.views.toLocaleString("fr-CA") : "—"}</td>
                         {hasLeads && <td className="px-3 py-3 text-foreground">{cpl !== null ? `${cpl.toFixed(2)} $` : "—"}</td>}
-                        {hasClosed && <td className="px-5 py-3 text-foreground">{r.closed != null ? r.closed.toLocaleString("fr-CA") : "—"}</td>}
+
                       </tr>
                     );
                   })}
