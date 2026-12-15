@@ -40,6 +40,8 @@ export interface Client {
   // Bris de contrat : raison et date de l'arrêt (statut "contract_broken").
   contract_break_reason?: string | null;
   contract_break_date?: string | null;
+  // Marque Metricool rattachée : synchro mensuelle des vues.
+  metricool_blog_id?: number | null;
   created_at: string;
   updated_at: string;
 }
