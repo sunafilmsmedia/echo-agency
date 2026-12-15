@@ -234,6 +234,10 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
       yearClosed: sum("closed"),
     };
   }, [kpiMonths]);
+  // Sans CRM accessible, il n'y a pas de leads : la carte du coût par lead est masquée.
+  const showCpl = leadMonth !== null || (costPerLead !== undefined && costPerLead !== null);
+  const hasLeads  = kpiMonths.some((r) => r.leads != null);
+  const hasClosed = kpiMonths.some((r) => r.closed != null);
   const displayedViews = kpi.avgViews ?? monthlyViews ?? null;
   const viewsFromKpi   = kpi.avgViews !== null;
   const trendPct = (kpi.latest !== null && kpi.previous !== null && kpi.previous > 0)
@@ -305,7 +309,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
         </div>
 
         {/* 3 stat cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className={`grid grid-cols-1 gap-4 ${showCpl ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <div className="rounded-2xl border border-border/50 bg-card p-5 space-y-3">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg acc-bg-soft flex items-center justify-center">
@@ -349,6 +353,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
             )}
           </div>
 
+          {showCpl && (
           <div className="rounded-2xl border border-border/50 bg-card p-5 space-y-3">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg acc-bg-soft flex items-center justify-center">
@@ -373,6 +378,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
               <p className="text-xs text-muted-foreground italic">Données en attente</p>
             )}
           </div>
+          )}
         </div>
 
         {/* Résumé chiffré : mois en cours + année */}
@@ -385,20 +391,21 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
                 { label: `Leads en ${summary.year}`, value: summary.yearLeads, hint: "depuis janvier" },
                 { label: `Vues en ${summary.year}`, value: summary.yearViews, hint: "sur tes vidéos" },
                 { label: `Clients closés en ${summary.year}`, value: summary.yearClosed, hint: "selon ton CRM" },
-              ].map((s) => (
+              ].filter((s) => s.value !== null).map((s) => (
                 <div key={s.label}>
                   <p className="text-2xl font-bold text-foreground tabular-nums">
-                    {s.value !== null ? s.value.toLocaleString("fr-CA") : "—"}
+                    {(s.value as number).toLocaleString("fr-CA")}
                   </p>
                   <p className="text-xs font-medium text-foreground mt-0.5">{s.label}</p>
-                  <p className="text-[11px] text-muted-foreground">{s.value !== null ? s.hint : "données à venir"}</p>
+                  <p className="text-[11px] text-muted-foreground">{s.hint}</p>
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        {/* Performances mois par mois */}
+        {/* Performances mois par mois — les colonnes venant du CRM (leads, coût
+            par lead, closés) n'apparaissent que si le client a ces données. */}
         {kpiMonths.some((r) => r.leads != null || r.views != null) && (
           <div className="rounded-2xl border border-border/50 bg-card overflow-hidden">
             <div className="px-5 py-4 border-b border-border/40">
@@ -406,14 +413,14 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
               <p className="text-[11px] text-muted-foreground">Chaque mois est conservé : tu peux toujours revenir voir un mois passé.</p>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[480px]">
+              <table className={`w-full text-sm ${hasLeads ? "min-w-[480px]" : ""}`}>
                 <thead>
                   <tr className="text-[11px] uppercase tracking-wider text-muted-foreground text-right">
                     <th className="text-left font-semibold px-5 py-2.5">Mois</th>
-                    <th className="font-semibold px-3 py-2.5">Leads</th>
+                    {hasLeads && <th className="font-semibold px-3 py-2.5">Leads</th>}
                     <th className="font-semibold px-3 py-2.5">Vues</th>
-                    <th className="font-semibold px-3 py-2.5">Coût par lead</th>
-                    <th className="font-semibold px-5 py-2.5">Clients closés</th>
+                    {hasLeads && <th className="font-semibold px-3 py-2.5">Coût par lead</th>}
+                    {hasClosed && <th className="font-semibold px-5 py-2.5">Clients closés</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/30">
@@ -431,10 +438,10 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
                               style={{ background: `${agencyColor}1a`, color: agencyColor }}>en cours</span>
                           )}
                         </td>
-                        <td className="px-3 py-3 text-foreground font-semibold">{r.leads != null ? r.leads.toLocaleString("fr-CA") : "—"}</td>
+                        {hasLeads && <td className="px-3 py-3 text-foreground font-semibold">{r.leads != null ? r.leads.toLocaleString("fr-CA") : "—"}</td>}
                         <td className="px-3 py-3 text-foreground">{r.views != null ? r.views.toLocaleString("fr-CA") : "—"}</td>
-                        <td className="px-3 py-3 text-foreground">{cpl !== null ? `${cpl.toFixed(2)} $` : "—"}</td>
-                        <td className="px-5 py-3 text-foreground">{r.closed != null ? r.closed.toLocaleString("fr-CA") : "—"}</td>
+                        {hasLeads && <td className="px-3 py-3 text-foreground">{cpl !== null ? `${cpl.toFixed(2)} $` : "—"}</td>}
+                        {hasClosed && <td className="px-5 py-3 text-foreground">{r.closed != null ? r.closed.toLocaleString("fr-CA") : "—"}</td>}
                       </tr>
                     );
                   })}
