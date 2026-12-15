@@ -51,6 +51,10 @@ function computeKpiSync(clientId: string, monthsBack = 3): KpiSync {
 // Le portail tourne dans le navigateur du client : le localStorage de l'agence
 // n'y existe pas, donc on lit directement les lignes du mois.
 
+// Les statistiques du portail commencent en novembre 2026 : avant, les données
+// sont trop incomplètes pour être montrées aux clients.
+const STATS_START = { year: 2026, month: 11 };
+
 interface KpiMonthRow { year: number; month: number; views: number | null; leads: number | null; budget: number | null; closed: number | null }
 
 function useClientKpiMonths(clientId: string) {
@@ -65,7 +69,9 @@ function useClientKpiMonths(clientId: string) {
         .order("month", { ascending: false })
         .limit(24);
       if (error) throw error;
-      return (data ?? []) as KpiMonthRow[];
+      return ((data ?? []) as KpiMonthRow[]).filter(
+        (r) => r.year > STATS_START.year || (r.year === STATS_START.year && r.month >= STATS_START.month),
+      );
     },
   });
 }
@@ -388,8 +394,8 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {[
                 { label: `Leads en ${summary.monthLabel}`, value: summary.monthLeads, hint: "jusqu'à aujourd'hui" },
-                { label: `Leads en ${summary.year}`, value: summary.yearLeads, hint: "depuis janvier" },
-                { label: `Vues en ${summary.year}`, value: summary.yearViews, hint: "sur tes vidéos" },
+                { label: `Leads en ${summary.year}`, value: summary.yearLeads, hint: summary.year === STATS_START.year ? "depuis novembre" : "depuis janvier" },
+                { label: `Vues en ${summary.year}`, value: summary.yearViews, hint: summary.year === STATS_START.year ? "depuis novembre" : "sur tes vidéos" },
                 { label: `Clients closés en ${summary.year}`, value: summary.yearClosed, hint: "selon ton CRM" },
               ].filter((s) => s.value !== null).map((s) => (
                 <div key={s.label}>
@@ -410,7 +416,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
           <div className="rounded-2xl border border-border/50 bg-card overflow-hidden">
             <div className="px-5 py-4 border-b border-border/40">
               <h2 className="text-sm font-bold text-foreground">Tes performances mois par mois</h2>
-              <p className="text-[11px] text-muted-foreground">Chaque mois est conservé : tu peux toujours revenir voir un mois passé.</p>
+              <p className="text-[11px] text-muted-foreground">Depuis novembre 2026. Chaque mois est conservé : tu peux toujours revenir voir un mois passé.</p>
             </div>
             <div className="overflow-x-auto">
               <table className={`w-full text-sm ${hasLeads ? "min-w-[480px]" : ""}`}>
