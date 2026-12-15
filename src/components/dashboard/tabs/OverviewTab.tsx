@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { useClients } from "@/hooks/useClients";
 import { useRevenueMetrics, useRevenueMetricsYTD, useRevenueGoals } from "@/hooks/useRevenueMetrics";
 import { useExpenseItems } from "@/hooks/useExpenseItems";
@@ -47,6 +49,21 @@ export function OverviewTab() {
   const { data: goals } = useRevenueGoals();
   const { data: referralRequests = [] } = useOpenReferralRequests();
   const markReferralDone = useMarkReferralDone();
+  // Dernier passage de l'import quotidien des leads (Go High Level).
+  const { data: lastLeadsSync } = useQuery({
+    queryKey: ["leads-last-sync"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("kpi_client_month")
+        .select("leads_synced_at")
+        .not("leads_synced_at", "is", null)
+        .order("leads_synced_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return (data?.leads_synced_at as string | undefined) ?? null;
+    },
+  });
   const { data: expenseItems = [] } = useExpenseItems();
   const { data: agency } = useAgencySettings();
   const currentUser = useCurrentUser();
@@ -87,6 +104,20 @@ export function OverviewTab() {
   // ─── Urgences ──────────────────────────────────────────────────────────────
   const urgencies: Urgency[] = (() => {
     const list: Urgency[] = [];
+
+    // 0. Import quotidien des leads en retard (attendu chaque matin à 9 h).
+    if (lastLeadsSync) {
+      const hours = (Date.now() - new Date(lastLeadsSync).getTime()) / 3_600_000;
+      if (hours > 36) {
+        list.push({
+          id: "leads-import-stale",
+          severity: "medium",
+          icon: Clock,
+          title: "Import des leads en retard",
+          detail: `Dernier import Go High Level : ${new Date(lastLeadsSync).toLocaleDateString("fr-CA", { day: "numeric", month: "long" })}. Vérifie la tâche planifiée de Claude.`,
+        });
+      }
+    }
 
     // 1. Contracts ending in ≤ 2 months
     activeClients.forEach((c) => {
