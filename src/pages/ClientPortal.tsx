@@ -398,6 +398,52 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
           </div>
         )}
 
+        {/* Performances mois par mois */}
+        {kpiMonths.some((r) => r.leads != null || r.views != null) && (
+          <div className="rounded-2xl border border-border/50 bg-card overflow-hidden">
+            <div className="px-5 py-4 border-b border-border/40">
+              <h2 className="text-sm font-bold text-foreground">Tes performances mois par mois</h2>
+              <p className="text-[11px] text-muted-foreground">Chaque mois est conservé : tu peux toujours revenir voir un mois passé.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[480px]">
+                <thead>
+                  <tr className="text-[11px] uppercase tracking-wider text-muted-foreground text-right">
+                    <th className="text-left font-semibold px-5 py-2.5">Mois</th>
+                    <th className="font-semibold px-3 py-2.5">Leads</th>
+                    <th className="font-semibold px-3 py-2.5">Vues</th>
+                    <th className="font-semibold px-3 py-2.5">Coût par lead</th>
+                    <th className="font-semibold px-5 py-2.5">Clients closés</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/30">
+                  {kpiMonths.filter((r) => r.leads != null || r.views != null).map((r) => {
+                    const now = new Date();
+                    const isCurrent = r.year === now.getFullYear() && r.month === now.getMonth() + 1;
+                    const label = new Date(r.year, r.month - 1, 1).toLocaleDateString("fr-CA", { month: "long", year: "numeric" });
+                    const cpl = !isCurrent && (r.leads ?? 0) > 0 && (r.budget ?? 0) > 0 ? Number(r.budget) / (r.leads as number) : null;
+                    return (
+                      <tr key={`${r.year}-${r.month}`} className="text-right tabular-nums">
+                        <td className="text-left px-5 py-3 text-foreground font-medium capitalize whitespace-nowrap">
+                          {label}
+                          {isCurrent && (
+                            <span className="ml-2 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full normal-case"
+                              style={{ background: `${agencyColor}1a`, color: agencyColor }}>en cours</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 text-foreground font-semibold">{r.leads != null ? r.leads.toLocaleString("fr-CA") : "—"}</td>
+                        <td className="px-3 py-3 text-foreground">{r.views != null ? r.views.toLocaleString("fr-CA") : "—"}</td>
+                        <td className="px-3 py-3 text-foreground">{cpl !== null ? `${cpl.toFixed(2)} $` : "—"}</td>
+                        <td className="px-5 py-3 text-foreground">{r.closed != null ? r.closed.toLocaleString("fr-CA") : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         {/* Resources — 3 cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Drive */}
