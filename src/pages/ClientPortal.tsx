@@ -51,7 +51,7 @@ function computeKpiSync(clientId: string, monthsBack = 3): KpiSync {
 // Le portail tourne dans le navigateur du client : le localStorage de l'agence
 // n'y existe pas, donc on lit directement les lignes du mois.
 
-interface KpiMonthRow { year: number; month: number; views: number | null; leads: number | null; budget: number | null }
+interface KpiMonthRow { year: number; month: number; views: number | null; leads: number | null; budget: number | null; closed: number | null }
 
 function useClientKpiMonths(clientId: string) {
   return useQuery({
@@ -59,11 +59,11 @@ function useClientKpiMonths(clientId: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("kpi_client_month")
-        .select("year, month, views, leads, budget")
+        .select("year, month, views, leads, budget, closed")
         .eq("client_id", clientId)
         .order("year", { ascending: false })
         .order("month", { ascending: false })
-        .limit(12);
+        .limit(24);
       if (error) throw error;
       return (data ?? []) as KpiMonthRow[];
     },
@@ -207,10 +207,32 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
 
   // Coût par lead du dernier mois qui a des leads et un budget.
   const leadMonth = useMemo(() => {
-    const row = kpiMonths.find((r) => (r.leads ?? 0) > 0 && (r.budget ?? 0) > 0);
+    // Le mois en cours est exclu : ses leads arrivent au fil des jours alors
+    // que le budget couvre le mois entier, le coût par lead serait gonflé.
+    const now = new Date();
+    const row = kpiMonths.find((r) =>
+      (r.leads ?? 0) > 0 && (r.budget ?? 0) > 0 &&
+      !(r.year === now.getFullYear() && r.month === now.getMonth() + 1));
     if (!row) return null;
     const label = new Date(row.year, row.month - 1, 1).toLocaleDateString("fr-CA", { month: "long", year: "numeric" });
     return { label, leads: row.leads as number, cpl: Number(row.budget) / (row.leads as number) };
+  }, [kpiMonths]);
+  // Résumé : mois en cours + cumul de l'année (leads et closés viennent du CRM).
+  const summary = useMemo(() => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const thisYear = kpiMonths.filter((r) => r.year === year);
+    const current = thisYear.find((r) => r.month === now.getMonth() + 1);
+    const sum = (key: "leads" | "views" | "closed") =>
+      thisYear.some((r) => r[key] != null) ? thisYear.reduce((t, r) => t + (r[key] ?? 0), 0) : null;
+    return {
+      year,
+      monthLabel: now.toLocaleDateString("fr-CA", { month: "long" }),
+      monthLeads: current?.leads ?? null,
+      yearLeads: sum("leads"),
+      yearViews: sum("views"),
+      yearClosed: sum("closed"),
+    };
   }, [kpiMonths]);
   const displayedViews = kpi.avgViews ?? monthlyViews ?? null;
   const viewsFromKpi   = kpi.avgViews !== null;
@@ -352,6 +374,29 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
             )}
           </div>
         </div>
+
+        {/* Résumé chiffré : mois en cours + année */}
+        {(summary.yearLeads !== null || summary.yearViews !== null) && (
+          <div className="rounded-2xl border border-border/50 bg-card p-5">
+            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-4">Ton résumé {summary.year}</p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {[
+                { label: `Leads en ${summary.monthLabel}`, value: summary.monthLeads, hint: "jusqu'à aujourd'hui" },
+                { label: `Leads en ${summary.year}`, value: summary.yearLeads, hint: "depuis janvier" },
+                { label: `Vues en ${summary.year}`, value: summary.yearViews, hint: "sur tes vidéos" },
+                { label: `Clients closés en ${summary.year}`, value: summary.yearClosed, hint: "selon ton CRM" },
+              ].map((s) => (
+                <div key={s.label}>
+                  <p className="text-2xl font-bold text-foreground tabular-nums">
+                    {s.value !== null ? s.value.toLocaleString("fr-CA") : "—"}
+                  </p>
+                  <p className="text-xs font-medium text-foreground mt-0.5">{s.label}</p>
+                  <p className="text-[11px] text-muted-foreground">{s.value !== null ? s.hint : "données à venir"}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Resources — 3 cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
