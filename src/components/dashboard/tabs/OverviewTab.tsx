@@ -2,11 +2,12 @@ import { useClients } from "@/hooks/useClients";
 import { useRevenueMetrics, useRevenueMetricsYTD, useRevenueGoals } from "@/hooks/useRevenueMetrics";
 import { useExpenseItems } from "@/hooks/useExpenseItems";
 import { formatCurrency, getDayOfYear, getContractEndDate, monthsUntil } from "@/lib/utils";
-import { Users, DollarSign, Target, TrendingUp, AlertTriangle, Clock, DollarSign as DollarIcon, TrendingDown, PauseCircle } from "lucide-react";
+import { Users, DollarSign, Target, TrendingUp, AlertTriangle, Clock, DollarSign as DollarIcon, TrendingDown, PauseCircle, Handshake, Check } from "lucide-react";
 import { EchoTintedLogo } from "@/components/EchoTintedLogo";
 import { useAgencySettings } from "@/hooks/usePortal";
 import { useCurrentUser, displayFirstName } from "@/hooks/useCurrentUser";
 import { useMyAccess } from "@/hooks/useTeamAccess";
+import { useOpenReferralRequests, useMarkReferralDone, REFERRAL_LABEL } from "@/hooks/useReferralRequests";
 
 // Salutation qui suit l'heure de la journée — meilleure UX que "Bonjour" fixe.
 function greetingForNow(): string {
@@ -44,6 +45,8 @@ export function OverviewTab() {
   const { data: metrics } = useRevenueMetrics();
   const { data: ytdMetrics = [] } = useRevenueMetricsYTD();
   const { data: goals } = useRevenueGoals();
+  const { data: referralRequests = [] } = useOpenReferralRequests();
+  const markReferralDone = useMarkReferralDone();
   const { data: expenseItems = [] } = useExpenseItems();
   const { data: agency } = useAgencySettings();
   const currentUser = useCurrentUser();
@@ -414,6 +417,46 @@ export function OverviewTab() {
           </div>
         ))}
       </div>
+
+      {/* Demandes de référence entre clients (envoyées depuis les portails) */}
+      {referralRequests.length > 0 && (
+        <div className="rounded-2xl border border-border/30 bg-card">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-border/30">
+            <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+              <Handshake className="w-4 h-4 text-primary" /> Demandes de référence
+            </h3>
+            <span className="text-[10px] text-muted-foreground uppercase tracking-wider">
+              {referralRequests.length} à traiter
+            </span>
+          </div>
+          <div className="divide-y divide-border/30">
+            {referralRequests.map((r) => {
+              const from = clients.find((c) => c.id === r.client_id);
+              return (
+                <div key={r.id} className="px-5 py-3 flex items-start gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-foreground">
+                      <span className="font-semibold">{from?.name ?? "Client"}</span> cherche un {REFERRAL_LABEL[r.requested_type]}
+                      {" · "}<span className="font-semibold">{r.sector}</span>
+                    </p>
+                    {r.details && <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap">{r.details}</p>}
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Demandé le {new Date(r.created_at).toLocaleDateString("fr-CA", { day: "numeric", month: "long" })}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => markReferralDone.mutate(r.id)}
+                    disabled={markReferralDone.isPending}
+                    className="text-xs px-2.5 py-1.5 rounded-lg border border-border/50 text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors flex items-center gap-1.5 flex-shrink-0"
+                  >
+                    <Check className="w-3.5 h-3.5" /> Traitée
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Urgences + Client progress */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
