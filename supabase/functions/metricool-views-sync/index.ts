@@ -12,6 +12,11 @@
 // POST { year, month }            → un mois précis
 // POST { dryRun: true }           → calcule sans rien écrire (attend toujours)
 // POST { onlyMissing: true }      → n'écrit que les clients sans vues ce mois-là
+// POST { clientId }               → bouton « Mettre à jour » du centre client :
+//                                   rafraîchit CE client, mois en cours + mois
+//                                   précédent, attend et renvoie le détail
+//
+// En plus du total, le détail par réseau est gardé dans views_breakdown.
 //
 // Un réseau non connecté à la marque (403/400) compte pour zéro. Si aucun
 // réseau ne répond, le client est sauté et sa ligne n'est pas touchée.
@@ -77,17 +82,19 @@ async function fetchNetworkViews(
   return null;
 }
 
-async function run(opts: { year: number; month: number; dryRun: boolean; onlyMissing: boolean }) {
+async function run(opts: { year: number; month: number; dryRun: boolean; onlyMissing: boolean; clientId?: string }) {
   const token = Deno.env.get("METRICOOL_API_TOKEN");
   if (!token) throw new Error("METRICOOL_API_TOKEN manquant");
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-  const { data: clients, error } = await supabase
+  let clientQuery = supabase
     .from("clients")
     .select("id, name, metricool_blog_id")
     .eq("status", "active")
     .not("metricool_blog_id", "is", null)
     .order("name");
+  if (opts.clientId) clientQuery = clientQuery.eq("id", opts.clientId);
+  const { data: clients, error } = await clientQuery;
   if (error) throw new Error(error.message);
 
   const mm = String(opts.month).padStart(2, "0");
@@ -127,7 +134,11 @@ async function run(opts: { year: number; month: number; dryRun: boolean; onlyMis
         const { error: upsertError } = await supabase
           .from("kpi_client_month")
           .upsert(
-            { client_id: c.id, year: opts.year, month: opts.month, views: total, updated_at: new Date().toISOString() },
+            {
+              client_id: c.id, year: opts.year, month: opts.month, views: total,
+              views_breakdown: perNetwork, views_synced_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
             { onConflict: "client_id,year,month" },
           );
         if (upsertError) {
@@ -150,6 +161,15 @@ Deno.serve(async (req) => {
     const fallback = previousMonth();
     const year = Number.isInteger(body?.year) ? body.year : fallback.year;
     const month = Number.isInteger(body?.month) && body.month >= 1 && body.month <= 12 ? body.month : fallback.month;
+    // Bouton du centre client : un seul client, mois en cours puis mois précédent.
+    if (typeof body?.clientId === "string" && /^[0-9a-f-]{36}$/i.test(body.clientId)) {
+      const prev = previousMonth();
+      const cur = prev.month === 12 ? { year: prev.year + 1, month: 1 } : { year: prev.year, month: prev.month + 1 };
+      const base = { dryRun: false, onlyMissing: false, clientId: body.clientId as string };
+      const [current, previous] = await Promise.all([run({ ...cur, ...base }), run({ ...prev, ...base })]);
+      if (current.clients === 0) return json({ ok: false, error: "Ce client n'est rattaché à aucune marque Metricool." }, 404);
+      return json({ ok: true, months: [current, previous] });
+    }
     const opts = { year, month, dryRun: body?.dryRun === true, onlyMissing: body?.onlyMissing === true };
     if (body?.wait === true || opts.dryRun) return json(await run(opts));
     // Appel planifié (pg_cron) : l'appelant n'attend pas la minute que ça prend.

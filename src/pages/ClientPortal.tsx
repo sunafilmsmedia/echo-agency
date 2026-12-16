@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   Lock, ArrowRight, LogOut, ExternalLink, DollarSign,
   FolderOpen, Lightbulb, Send, User, Sparkles, Calendar as CalendarIcon, Loader2,
-  Eye, Target, Trophy, TrendingUp, Wand2, BookOpen, Download, Handshake, MapPin, CheckCircle2,
+  Eye, Target, Trophy, TrendingUp, Wand2, BookOpen, Download, Handshake, MapPin, CheckCircle2, RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,7 +56,11 @@ function computeKpiSync(clientId: string, monthsBack = 3): KpiSync {
 // sont trop incomplètes pour être montrées aux clients.
 const STATS_START = { year: 2026, month: 11 };
 
-interface KpiMonthRow { year: number; month: number; views: number | null; leads: number | null; budget: number | null; closed: number | null }
+interface KpiMonthRow {
+  year: number; month: number; views: number | null; leads: number | null; budget: number | null; closed: number | null;
+  views_breakdown: { instagram?: number | null; tiktok?: number | null; facebook?: number | null } | null;
+  views_synced_at: string | null;
+}
 
 function useClientKpiMonths(clientId: string) {
   return useQuery({
@@ -63,7 +68,7 @@ function useClientKpiMonths(clientId: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("kpi_client_month")
-        .select("year, month, views, leads, budget, closed")
+        .select("year, month, views, leads, budget, closed, views_breakdown, views_synced_at")
         .eq("client_id", clientId)
         .order("year", { ascending: false })
         .order("month", { ascending: false })
@@ -73,6 +78,24 @@ function useClientKpiMonths(clientId: string) {
         (r) => r.year > STATS_START.year || (r.year === STATS_START.year && r.month >= STATS_START.month),
       );
     },
+  });
+}
+
+// Bouton « Mettre à jour » : demande à Metricool les vues à jour de ce client
+// (mois en cours + mois précédent), avec le détail par réseau.
+function useRefreshViews(clientId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("metricool-views-sync", { body: { clientId } });
+      if (error) throw error;
+      if (!data?.ok) throw new Error(data?.error ?? "Mise à jour impossible");
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["portal-kpi-months", clientId] });
+      toast.success("Tes vues sont à jour");
+    },
+    onError: () => toast.error("La mise à jour n'a pas fonctionné. Réessaie dans un instant."),
   });
 }
 
@@ -242,6 +265,9 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
   }, [kpiMonths]);
   // Sans CRM accessible, il n'y a pas de leads : la carte du coût par lead est masquée.
   const showCpl = leadMonth !== null || (costPerLead !== undefined && costPerLead !== null);
+  const refreshViews = useRefreshViews(client.id);
+  const canRefreshViews = client.metricool_blog_id != null;
+  const lastViewsSync = kpiMonths.map((r) => r.views_synced_at).filter(Boolean).sort().pop() ?? null;
   const hasLeads  = kpiMonths.some((r) => r.leads != null);
   const displayedViews = kpi.avgViews ?? monthlyViews ?? null;
   const viewsFromKpi   = kpi.avgViews !== null;
@@ -410,12 +436,30 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
 
         {/* Performances mois par mois — les colonnes venant du CRM (leads, coût
             par lead) n'apparaissent que si le client a ces données. */}
-        {kpiMonths.some((r) => r.leads != null || r.views != null) && (
+        {(canRefreshViews || kpiMonths.some((r) => r.leads != null || r.views != null)) && (
           <div className="rounded-2xl border border-border/50 bg-card overflow-hidden">
-            <div className="px-5 py-4 border-b border-border/40">
-              <h2 className="text-sm font-bold text-foreground">Tes performances mois par mois</h2>
-              <p className="text-[11px] text-muted-foreground">Depuis novembre 2026. Chaque mois est conservé : tu peux toujours revenir voir un mois passé.</p>
+            <div className="px-5 py-4 border-b border-border/40 flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-sm font-bold text-foreground">Tes performances mois par mois</h2>
+                <p className="text-[11px] text-muted-foreground">Depuis novembre 2026. Chaque mois est conservé : tu peux toujours revenir voir un mois passé.</p>
+              </div>
+              {canRefreshViews && (
+                <div className="flex flex-col items-end gap-1">
+                  <Button size="sm" variant="outline" onClick={() => refreshViews.mutate()} disabled={refreshViews.isPending} className="gap-1.5">
+                    <RefreshCw className={`w-3.5 h-3.5 ${refreshViews.isPending ? "animate-spin" : ""}`} />
+                    {refreshViews.isPending ? "Mise à jour…" : "Mettre à jour mes vues"}
+                  </Button>
+                  {lastViewsSync && (
+                    <span className="text-[10px] text-muted-foreground">
+                      Dernière mise à jour : {new Date(lastViewsSync).toLocaleString("fr-CA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
+            {!kpiMonths.some((r) => r.leads != null || r.views != null) ? (
+              <p className="px-5 py-6 text-sm text-muted-foreground">Aucun chiffre pour l'instant. Clique sur « Mettre à jour mes vues » pour aller chercher tes vues.</p>
+            ) : (
             <div className="overflow-x-auto">
               <table className={`w-full text-sm ${hasLeads ? "min-w-[480px]" : ""}`}>
                 <thead>
@@ -443,7 +487,17 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
                           )}
                         </td>
                         {hasLeads && <td className="px-3 py-3 text-foreground font-semibold">{r.leads != null ? r.leads.toLocaleString("fr-CA") : "—"}</td>}
-                        <td className="px-3 py-3 text-foreground">{r.views != null ? r.views.toLocaleString("fr-CA") : "—"}</td>
+                        <td className="px-3 py-3 text-foreground">
+                          {r.views != null ? r.views.toLocaleString("fr-CA") : "—"}
+                          {r.views_breakdown && (
+                            <span className="block text-[10px] text-muted-foreground font-normal whitespace-nowrap">
+                              {([["Instagram", r.views_breakdown.instagram], ["TikTok", r.views_breakdown.tiktok], ["Facebook", r.views_breakdown.facebook]] as [string, number | null | undefined][])
+                                .filter(([, v]) => v != null)
+                                .map(([n, v]) => `${n} ${(v as number).toLocaleString("fr-CA")}`)
+                                .join(" · ")}
+                            </span>
+                          )}
+                        </td>
                         {hasLeads && <td className="px-3 py-3 text-foreground">{cpl !== null ? `${cpl.toFixed(2)} $` : "—"}</td>}
 
                       </tr>
@@ -452,6 +506,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
                 </tbody>
               </table>
             </div>
+            )}
           </div>
         )}
 
