@@ -121,24 +121,32 @@ export function useUpdateRevenueMetricsForPeriod() {
 }
 
 // ─── Objectifs (mensuel + annuel) ─────────────────────────────────────────
-// Les objectifs vivent sur la ligne du mois. Une nouvelle ligne de mois naît
-// sans objectif : on lit donc le dernier objectif connu, tous mois confondus,
-// pour qu'il reste en place tant qu'on ne le change pas.
+// Mensuel : vit sur la ligne du mois ; on lit le dernier connu, tous mois
+// confondus, pour qu'il reste en place tant qu'on ne le change pas.
+// Annuel : un objectif par année (table revenue_yearly_goals), pour que
+// l'objectif de l'an prochain n'écrase pas celui de l'année en cours.
 export function useRevenueGoals() {
   return useQuery({
     queryKey: ["revenue-goals"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("revenue_metrics")
-        .select("period_start, mrr_goal, yearly_goal")
-        .or("mrr_goal.not.is.null,yearly_goal.not.is.null")
-        .order("period_start", { ascending: false })
-        .limit(24);
-      if (error) throw error;
-      const rows = (data ?? []) as { mrr_goal: number | null; yearly_goal: number | null }[];
-      const mrrGoal = Number(rows.find((r) => r.mrr_goal != null)?.mrr_goal ?? 0);
-      const yearlyGoal = Number(rows.find((r) => r.yearly_goal != null)?.yearly_goal ?? 0);
-      return { mrrGoal, yearlyGoal };
+      const year = new Date().getFullYear();
+      const [monthly, yearly] = await Promise.all([
+        supabase
+          .from("revenue_metrics")
+          .select("period_start, mrr_goal")
+          .not("mrr_goal", "is", null)
+          .order("period_start", { ascending: false })
+          .limit(1),
+        supabase.from("revenue_yearly_goals").select("year, goal").in("year", [year, year + 1]),
+      ]);
+      if (monthly.error) throw monthly.error;
+      if (yearly.error) throw yearly.error;
+      const byYear = new Map((yearly.data ?? []).map((r: { year: number; goal: number }) => [r.year, Number(r.goal)]));
+      return {
+        mrrGoal: Number(monthly.data?.[0]?.mrr_goal ?? 0),
+        yearlyGoal: byYear.get(year) ?? 0,
+        nextYearGoal: byYear.get(year + 1) ?? 0,
+      };
     },
   });
 }
@@ -148,7 +156,16 @@ export function useSaveRevenueGoals() {
   const qc = useQueryClient();
   const { start, end } = currentPeriod();
   return useMutation({
-    mutationFn: async (goals: { mrr_goal: number; yearly_goal: number }) => {
+    mutationFn: async ({ next_yearly_goal, ...goals }: { mrr_goal: number; yearly_goal: number; next_yearly_goal: number }) => {
+      const year = new Date().getFullYear();
+      const { error: yearlyError } = await supabase.from("revenue_yearly_goals").upsert(
+        [
+          { year, goal: goals.yearly_goal, updated_at: new Date().toISOString() },
+          { year: year + 1, goal: next_yearly_goal, updated_at: new Date().toISOString() },
+        ],
+        { onConflict: "year" },
+      );
+      if (yearlyError) throw yearlyError;
       const { data: updated, error } = await supabase
         .from("revenue_metrics")
         .update(goals)

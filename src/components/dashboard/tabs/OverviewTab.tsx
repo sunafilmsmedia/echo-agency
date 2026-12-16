@@ -231,6 +231,7 @@ export function OverviewTab() {
   const clientsGoal = Math.max(activeClients.length + pipelineClients.length, 10);
   const savedMrrGoal    = goals?.mrrGoal ?? 0;
   const savedYearlyGoal = goals?.yearlyGoal ?? 0;
+  const nextYearGoal    = goals?.nextYearGoal ?? 0;
   const mrrGoal     = savedMrrGoal > 0 ? savedMrrGoal : Math.max(mrr * 1.25, 5000);
   const closingRate = metrics?.closing_rate ?? 50;
   const leadsWeek   = metrics?.leads_per_week ?? 0;
@@ -328,17 +329,21 @@ export function OverviewTab() {
             </div>
 
             {/* Objectifs mensuel + annuel (définis dans l'onglet Revenus) */}
-            {(savedMrrGoal > 0 || savedYearlyGoal > 0) && (
+            {(savedMrrGoal > 0 || savedYearlyGoal > 0 || nextYearGoal > 0) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 {[
                   { key: "month", label: "Objectif mensuel", current: mrr, goal: savedMrrGoal },
                   { key: "year", label: `Objectif annuel ${currentYear}`, current: ytdTotal, goal: savedYearlyGoal },
                 ].filter((g) => g.goal > 0).map((g) => {
                   const pct = Math.round((g.current / g.goal) * 100);
+                  const reached = g.key === "year" && g.current >= g.goal;
                   return (
                     <div key={g.key} className="rounded-xl border border-border/50 bg-background/40 p-3">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{g.label}</span>
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                          {g.label}
+                          {reached && <span className="ml-1.5 text-emerald-500">✓ atteint</span>}
+                        </span>
                         <span className="text-sm font-bold tabular-nums" style={{ color: agencyColor }}>{pct}%</span>
                       </div>
                       <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
@@ -353,6 +358,15 @@ export function OverviewTab() {
                     </div>
                   );
                 })}
+                {nextYearGoal > 0 && (
+                  <div className="rounded-xl border border-dashed border-border/60 bg-background/40 p-3 sm:col-span-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Objectif annuel {currentYear + 1}</span>
+                      <span className="text-sm font-bold tabular-nums" style={{ color: agencyColor }}>{formatCurrency(nextYearGoal)}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">Le compteur démarre le 1er janvier.</p>
+                  </div>
+                )}
               </div>
             )}
           </div>

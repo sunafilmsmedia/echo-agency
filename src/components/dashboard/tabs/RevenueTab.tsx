@@ -63,6 +63,7 @@ export function RevenueTab() {
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [mrrGoal, setMrrGoal] = useState(0);
   const [yearlyGoal, setYearlyGoal] = useState(0);
+  const [nextYearGoal, setNextYearGoal] = useState(0);
   const [showLossReasons, setShowLossReasons] = useState(false);
   const [growthForm, setGrowthForm] = useState({ leads_per_week: 0, rdv_per_week: 0, closing_rate: 50, clients_per_week: 0 });
 
@@ -184,11 +185,13 @@ export function RevenueTab() {
     if (savedGoals) {
       setMrrGoal(savedGoals.mrrGoal);
       setYearlyGoal(savedGoals.yearlyGoal);
+      setNextYearGoal(savedGoals.nextYearGoal);
     }
   }, [savedGoals]);
-  const goalsDirty = !!savedGoals && (mrrGoal !== savedGoals.mrrGoal || yearlyGoal !== savedGoals.yearlyGoal);
+  const goalsDirty = !!savedGoals && (mrrGoal !== savedGoals.mrrGoal || yearlyGoal !== savedGoals.yearlyGoal || nextYearGoal !== savedGoals.nextYearGoal);
+  const goalYear = new Date().getFullYear();
   const persistGoals = () => {
-    if (goalsDirty) saveGoals.mutate({ mrr_goal: mrrGoal, yearly_goal: yearlyGoal });
+    if (goalsDirty) saveGoals.mutate({ mrr_goal: mrrGoal, yearly_goal: yearlyGoal, next_yearly_goal: nextYearGoal });
   };
 
   useEffect(() => {
@@ -959,7 +962,10 @@ export function RevenueTab() {
             </div>
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="text-muted-foreground">Objectif Annuel</span>
+                <span className="text-muted-foreground">
+                  Objectif Annuel {goalYear}
+                  {yearlyGoal > 0 && yearlyProjection >= yearlyGoal && <span className="ml-1.5 text-emerald-500 font-medium">✓ atteint</span>}
+                </span>
                 <span>{formatCurrency(yearlyProjection)} / <Input
                   type="number"
                   value={yearlyGoal}
@@ -970,6 +976,19 @@ export function RevenueTab() {
                 /></span>
               </div>
               <Progress value={yearlyGoal > 0 ? Math.min(100, (yearlyProjection / yearlyGoal) * 100) : 0} />
+            </div>
+            <div>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">Objectif Annuel {goalYear + 1} <span className="opacity-70">· débute en janvier</span></span>
+                <Input
+                  type="number"
+                  value={nextYearGoal}
+                  onChange={(e) => setNextYearGoal(Number(e.target.value))}
+                  onBlur={persistGoals}
+                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                  className="inline-block w-24 h-5 text-xs p-1"
+                />
+              </div>
             </div>
           </CardContent>
         </Card>
