@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import {
   Lock, ArrowRight, LogOut, ExternalLink, DollarSign,
   FolderOpen, Lightbulb, Send, User, Sparkles, Calendar as CalendarIcon, Loader2,
-  Eye, Target, Trophy, TrendingUp, Wand2, BookOpen, Download, Handshake, MapPin, CheckCircle2, RefreshCw,
+  Eye, Target, Trophy, TrendingUp, Wand2, BookOpen, Download, Handshake, MapPin, CheckCircle2, RefreshCw, PhoneCall,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,9 @@ import { EchoTintedLogo } from "@/components/EchoTintedLogo";
 import {
   useClientReferralRequests, useCreateReferralRequest, referralTypesFor, REFERRAL_LABEL, type ReferralType,
 } from "@/hooks/useReferralRequests";
+
+import { usePortalCallAnalyses } from "@/hooks/useSalesCallAnalyses";
+import { CallRow, averageScore, isSale, scoreColor } from "@/components/dashboard/tabs/AnalyseVenteTab";
 
 const SESSION_KEY = "client_portal_session"; // stores access code only
 
@@ -578,6 +581,8 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
           </div>
         </div>
 
+        <SalesCallsCard agencyColor={agencyColor} />
+
         <ReferralCard client={client} agencyName={agencyName} agencyColor={agencyColor} />
 
         {/* Journal */}
@@ -683,6 +688,53 @@ function JournalEntryRow({ entry, agencyName, agencyColor }: {
 // ── Communauté : demander une référence à un autre membre ────────────────────
 // Un courtier hypothécaire demande un courtier immobilier (et l'inverse),
 // dans le secteur de son choix. L'agence fait ensuite la mise en contact.
+// Analyse de vente : les appels du client avec ses prospects, analysés par l'IA.
+// La carte n'apparaît que si au moins un appel a été analysé.
+function SalesCallsCard({ agencyColor }: { agencyColor: string }) {
+  const code = typeof window !== "undefined" ? localStorage.getItem(SESSION_KEY) : null;
+  const { data: calls = [] } = usePortalCallAnalyses(code);
+  const [showAll, setShowAll] = useState(false);
+  if (calls.length === 0) return null;
+
+  const sales = calls.filter(isSale);
+  const avg = averageScore(calls);
+  const visible = showAll ? calls : calls.slice(0, 5);
+
+  return (
+    <div className="rounded-2xl border border-border/50 bg-card overflow-hidden">
+      <div className="p-5 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-lg acc-bg-soft flex items-center justify-center flex-shrink-0">
+            <PhoneCall className="w-4 h-4 acc-c" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-bold text-foreground">Analyse de tes appels</h2>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              Chacun de tes appels avec un prospect est analysé automatiquement : ce qui a bien marché, ce qui a coûté et quoi dire la prochaine fois.
+            </p>
+          </div>
+          {avg != null && (
+            <div className="text-right flex-shrink-0">
+              <p className={`text-2xl font-bold tabular-nums ${scoreColor(avg)}`}>
+                {avg.toFixed(1)}<span className="text-xs text-muted-foreground font-normal">/10</span>
+              </p>
+              <p className="text-[11px] text-muted-foreground">moyenne · {sales.length} appel{sales.length > 1 ? "s" : ""} de vente</p>
+            </div>
+          )}
+        </div>
+        <div className="space-y-2">
+          {visible.map((c) => <CallRow key={c.id} call={c} />)}
+        </div>
+        {calls.length > 5 && (
+          <button type="button" onClick={() => setShowAll((v) => !v)} className="text-sm font-semibold hover:opacity-80" style={{ color: agencyColor }}>
+            {showAll ? "Voir moins" : `Voir les ${calls.length} appels`}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ReferralCard({ client, agencyName, agencyColor }: { client: Client; agencyName: string; agencyColor: string }) {
   const types = referralTypesFor(client.industry);
   const { data: requests = [] } = useClientReferralRequests(client.id);

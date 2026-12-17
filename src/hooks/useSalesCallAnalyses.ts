@@ -16,8 +16,18 @@ export interface SalesCallAnalysis {
   summary: string | null;
   progress: string | null;       // ce qui a changé depuis l'appel précédent
   analysis_md: string | null;    // analyse complète, en markdown
-  drive_file_url: string | null;
+  drive_file_url?: string | null;
 }
+
+// Les colonnes numériques peuvent arriver en texte : on les remet en nombres.
+const num = (v: unknown) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
+const normalize = (rows: SalesCallAnalysis[]) =>
+  rows.map((r) => ({
+    ...r,
+    score: num(r.score),
+    close_probability: num(r.close_probability),
+    duration_sec: num(r.duration_sec),
+  }));
 
 // Appels analysés, du plus récent au plus ancien. La vue ne contient ni la
 // transcription ni les numéros de téléphone.
@@ -31,14 +41,21 @@ export function useSalesCallAnalyses() {
         .order("call_date", { ascending: false })
         .limit(1000);
       if (error) throw error;
-      // Les colonnes numériques peuvent arriver en texte : on les remet en nombres.
-      const num = (v: unknown) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
-      return ((data ?? []) as SalesCallAnalysis[]).map((r) => ({
-        ...r,
-        score: num(r.score),
-        close_probability: num(r.close_probability),
-        duration_sec: num(r.duration_sec),
-      }));
+      return normalize((data ?? []) as SalesCallAnalysis[]);
+    },
+  });
+}
+
+// Centre client : les analyses du client connecté, lues avec son code d'accès
+// (la fonction portal_call_analyses vérifie le code côté base de données).
+export function usePortalCallAnalyses(code: string | null) {
+  return useQuery({
+    queryKey: ["portal-call-analyses", code],
+    enabled: !!code,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("portal_call_analyses", { p_code: code });
+      if (error) throw error;
+      return normalize((data ?? []) as SalesCallAnalysis[]);
     },
   });
 }

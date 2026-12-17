@@ -6,7 +6,7 @@ import { useSalesCallAnalyses, type SalesCallAnalysis } from "@/hooks/useSalesCa
 const SIGNED = "signé / accord verbal";
 const HOT = "chaud";
 // Appels qui comptent comme de vrais appels de vente (pour les moyennes).
-const isSale = (c: SalesCallAnalysis) => c.call_type === "Découverte" || c.call_type === "Suivi / Closing";
+export const isSale = (c: SalesCallAnalysis) => c.call_type === "Découverte" || c.call_type === "Suivi / Closing";
 
 const STATUS_STYLE: Record<string, string> = {
   [SIGNED]: "bg-emerald-500/15 text-emerald-500",
@@ -15,7 +15,7 @@ const STATUS_STYLE: Record<string, string> = {
   "perdu / pas fit": "bg-red-500/15 text-red-500",
 };
 
-function scoreColor(score: number) {
+export function scoreColor(score: number) {
   if (score >= 7.5) return "text-emerald-500";
   if (score >= 5) return "text-amber-500";
   return "text-red-500";
@@ -32,7 +32,7 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleString("fr-CA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-function average(calls: SalesCallAnalysis[]) {
+export function averageScore(calls: SalesCallAnalysis[]) {
   const scores = calls.filter(isSale).map((c) => c.score).filter((s): s is number => typeof s === "number");
   return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
 }
@@ -67,7 +67,7 @@ function Markdown({ text }: { text: string }) {
   );
 }
 
-function CallRow({ call }: { call: SalesCallAnalysis }) {
+export function CallRow({ call }: { call: SalesCallAnalysis }) {
   const [open, setOpen] = useState(false);
   const sale = isSale(call);
   return (
@@ -139,7 +139,7 @@ export function AnalyseVenteTab() {
         name: clients.find((cl) => cl.id === clientId)?.name?.trim() || "Client inconnu",
         calls: list,
         sales: list.filter(isSale).length,
-        avg: average(list),
+        avg: averageScore(list),
         signed: list.filter((c) => c.deal_status === SIGNED).length,
         hot: list.filter((c) => c.deal_status === HOT).length,
       }))
@@ -150,7 +150,7 @@ export function AnalyseVenteTab() {
   if (error) return <div className="p-6 text-sm text-red-500">Impossible de charger les analyses d'appels.</div>;
 
   const salesAll = calls.filter(isSale);
-  const avgAll = average(calls);
+  const avgAll = averageScore(calls);
   const signedAll = calls.filter((c) => c.deal_status === SIGNED).length;
   const hotAll = calls.filter((c) => c.deal_status === HOT).length;
 
