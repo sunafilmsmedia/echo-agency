@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserCircle, TrendingUp, Settings,
-  MessagesSquare, Trophy, BarChart3, MapPin, Clapperboard, Scissors, Wallet,
+  MessagesSquare, Trophy, BarChart3, MapPin, Clapperboard, Scissors, Wallet, PhoneCall,
 } from "lucide-react";
 
 // Onglets du dashboard — partagé entre la sidebar et le choix des accès employés.
@@ -17,6 +17,7 @@ export const DEFAULT_SIDEBAR_ITEMS = [
   { id: "kpi",       label: "KPI Équipe",         icon: Trophy,          protected: true  },
   { id: "salaires",  label: "Salaires",           icon: Wallet,          protected: true  },
   { id: "resultats", label: "Résultats",          icon: BarChart3,       protected: false },
+  { id: "analyse_vente", label: "Analyse de vente", icon: PhoneCall,     protected: false },
   { id: "settings",  label: "Settings",           icon: Settings,        protected: false },
 ];
 

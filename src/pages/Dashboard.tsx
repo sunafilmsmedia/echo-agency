@@ -22,6 +22,7 @@ import { TeamTab } from "@/components/dashboard/tabs/TeamTab";
 import { KpiTab } from "@/components/dashboard/tabs/KpiTab";
 import { SalairesTab } from "@/components/dashboard/tabs/SalairesTab";
 import { ResultatsTab } from "@/components/dashboard/tabs/ResultatsTab";
+import { AnalyseVenteTab } from "@/components/dashboard/tabs/AnalyseVenteTab";
 import { useAgencySettings } from "@/hooks/usePortal";
 import { useMyAccess } from "@/hooks/useTeamAccess";
 import { setMoneyHidden } from "@/lib/utils";
@@ -180,6 +181,7 @@ export default function Dashboard() {
       case "kpi":       return <KpiTab />;
       case "salaires":  return <SalairesTab />;
       case "resultats": return <ResultatsTab />;
+      case "analyse_vente": return <AnalyseVenteTab />;
       case "settings":  return <SettingsTab />;
       default:          return <OverviewTab />;
     }
