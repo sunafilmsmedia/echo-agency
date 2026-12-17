@@ -10,10 +10,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase, type AgencySettings, type Client, type ClientJournalEntry } from "@/integrations/supabase/client";
-import { useResolveAccessCode, useClientJournal, useAddJournalEntry } from "@/hooks/usePortal";
+import { useResolveAccessCode, usePortalJournal, usePortalAddJournalEntry, checkPortalCode } from "@/hooks/usePortal";
 import { EchoTintedLogo } from "@/components/EchoTintedLogo";
 import {
-  useClientReferralRequests, useCreateReferralRequest, referralTypesFor, REFERRAL_LABEL, type ReferralType,
+  usePortalReferralRequests, usePortalCreateReferralRequest, referralTypesFor, REFERRAL_LABEL, type ReferralType,
 } from "@/hooks/useReferralRequests";
 
 import { usePortalCallAnalyses } from "@/hooks/useSalesCallAnalyses";
@@ -65,17 +65,12 @@ interface KpiMonthRow {
   views_synced_at: string | null;
 }
 
-function useClientKpiMonths(clientId: string) {
+function useClientKpiMonths(clientId: string, code: string) {
   return useQuery({
     queryKey: ["portal-kpi-months", clientId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("kpi_client_month")
-        .select("year, month, views, leads, budget, closed, views_breakdown, views_synced_at")
-        .eq("client_id", clientId)
-        .order("year", { ascending: false })
-        .order("month", { ascending: false })
-        .limit(24);
+      // La fonction vérifie le code et ne renvoie que les mois de ce client.
+      const { data, error } = await supabase.rpc("portal_kpi_months", { p_code: code });
       if (error) throw error;
       return ((data ?? []) as KpiMonthRow[]).filter(
         (r) => r.year > STATS_START.year || (r.year === STATS_START.year && r.month >= STATS_START.month),
@@ -146,7 +141,7 @@ export default function ClientPortal() {
     return <LoginScreen onSubmit={(c) => { setCode(c); localStorage.setItem(SESSION_KEY, c); }} />;
   }
 
-  return <PortalView client={snapshot.client} agency={snapshot.agency} onLogout={handleLogout} />;
+  return <PortalView client={snapshot.client} agency={snapshot.agency} code={snapshot.accessCode} onLogout={handleLogout} />;
 }
 
 // ── Login screen ──────────────────────────────────────────────────────────────
@@ -161,13 +156,9 @@ function LoginScreen({ onSubmit }: { onSubmit: (code: string) => void }) {
     setError("");
     setLoading(true);
     const upper = input.trim().toUpperCase();
-    const { data } = await supabase
-      .from("client_portal_codes")
-      .select("access_code")
-      .eq("access_code", upper)
-      .maybeSingle();
+    const { valid } = await checkPortalCode(upper);
     setLoading(false);
-    if (!data) {
+    if (!valid) {
       setError("Code introuvable. Vérifie avec ton agence.");
       return;
     }
@@ -211,7 +202,7 @@ function LoginScreen({ onSubmit }: { onSubmit: (code: string) => void }) {
 
 // ── Portal view ───────────────────────────────────────────────────────────────
 
-function PortalView({ client, agency, onLogout }: { client: Client; agency: AgencySettings; onLogout: () => void }) {
+function PortalView({ client, agency, code, onLogout }: { client: Client; agency: AgencySettings; code: string; onLogout: () => void }) {
   const monthlyFee     = client.monthly_recurring_revenue ?? 0;
   const monthlyViews   = (client as any).monthly_views ?? undefined;
   const costPerLead    = (client as any).cost_per_lead ?? undefined;
@@ -220,12 +211,12 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
   const agencyName     = agency.name;
   const agencyColor    = agency.color;
 
-  const { data: entries = [] } = useClientJournal(client.id);
-  const addEntry = useAddJournalEntry();
+  const { data: entries = [] } = usePortalJournal(code, client.id);
+  const addEntry = usePortalAddJournalEntry(code);
   const [newEntry, setNewEntry] = useState("");
 
   // KPI : lignes mensuelles Supabase d'abord, localStorage en secours.
-  const { data: kpiMonths = [] } = useClientKpiMonths(client.id);
+  const { data: kpiMonths = [] } = useClientKpiMonths(client.id, code);
   const kpi = useMemo<KpiSync>(() => {
     const withViews = kpiMonths.filter((r) => r.views != null).slice(0, 3);
     if (withViews.length === 0) return computeKpiSync(client.id, 3);
@@ -282,10 +273,7 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
 
   const submitEntry = () => {
     if (!newEntry.trim()) return;
-    addEntry.mutate(
-      { client_id: client.id, content: newEntry.trim(), author: "client" },
-      { onSuccess: () => setNewEntry("") },
-    );
+    addEntry.mutate(newEntry.trim(), { onSuccess: () => setNewEntry("") });
   };
 
   // Group entries by date (using entry_date)
@@ -581,9 +569,9 @@ function PortalView({ client, agency, onLogout }: { client: Client; agency: Agen
           </div>
         </div>
 
-        <SalesCallsCard agencyColor={agencyColor} />
+        <SalesCallsCard code={code} agencyColor={agencyColor} />
 
-        <ReferralCard client={client} agencyName={agencyName} agencyColor={agencyColor} />
+        <ReferralCard client={client} code={code} agencyName={agencyName} agencyColor={agencyColor} />
 
         {/* Journal */}
         <div className="rounded-2xl border border-border/50 bg-card overflow-hidden">
@@ -690,8 +678,7 @@ function JournalEntryRow({ entry, agencyName, agencyColor }: {
 // dans le secteur de son choix. L'agence fait ensuite la mise en contact.
 // Analyse de vente : les appels du client avec ses prospects, analysés par l'IA.
 // La carte n'apparaît que si au moins un appel a été analysé.
-function SalesCallsCard({ agencyColor }: { agencyColor: string }) {
-  const code = typeof window !== "undefined" ? localStorage.getItem(SESSION_KEY) : null;
+function SalesCallsCard({ code, agencyColor }: { code: string; agencyColor: string }) {
   const { data: calls = [] } = usePortalCallAnalyses(code);
   const [showAll, setShowAll] = useState(false);
   if (calls.length === 0) return null;
@@ -735,10 +722,10 @@ function SalesCallsCard({ agencyColor }: { agencyColor: string }) {
   );
 }
 
-function ReferralCard({ client, agencyName, agencyColor }: { client: Client; agencyName: string; agencyColor: string }) {
+function ReferralCard({ client, code, agencyName, agencyColor }: { client: Client; code: string; agencyName: string; agencyColor: string }) {
   const types = referralTypesFor(client.industry);
-  const { data: requests = [] } = useClientReferralRequests(client.id);
-  const createRequest = useCreateReferralRequest();
+  const { data: requests = [] } = usePortalReferralRequests(code, client.id);
+  const createRequest = usePortalCreateReferralRequest(code);
   const [openType, setOpenType] = useState<ReferralType | null>(null);
   const [sector, setSector] = useState("");
   const [details, setDetails] = useState("");
@@ -746,7 +733,7 @@ function ReferralCard({ client, agencyName, agencyColor }: { client: Client; age
   const submit = () => {
     if (!openType || !sector.trim()) return;
     createRequest.mutate(
-      { client_id: client.id, requested_type: openType, sector: sector.trim(), details: details.trim() || null },
+      { requested_type: openType, sector: sector.trim(), details: details.trim() || null },
       { onSuccess: () => { setOpenType(null); setSector(""); setDetails(""); } },
     );
   };

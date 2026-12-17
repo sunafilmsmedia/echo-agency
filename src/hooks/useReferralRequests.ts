@@ -110,3 +110,41 @@ export function useMarkReferralDone() {
     onError: () => toast.error("Erreur lors de la mise à jour"),
   });
 }
+
+// ─── Portail client : mêmes actions, via les fonctions à code d'accès ────────
+
+export function usePortalReferralRequests(code: string | null, clientId: string | undefined) {
+  return useQuery({
+    queryKey: ["referral-requests", clientId],
+    enabled: !!code && !!clientId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("portal_referral_requests", { p_code: code });
+      if (error) throw error;
+      return (data ?? []) as ReferralRequest[];
+    },
+  });
+}
+
+export function usePortalCreateReferralRequest(code: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { requested_type: ReferralType; sector: string; details: string | null }) => {
+      const { data, error } = await supabase.rpc("portal_create_referral_request", {
+        p_code: code, p_type: payload.requested_type, p_sector: payload.sector, p_details: payload.details,
+      });
+      if (error) throw error;
+      const res = data as { client_id: string; content: string };
+      // Courriel à l'agence (même canal que les idées), sans bloquer l'écran.
+      supabase.functions
+        .invoke("notify-journal-entry", { body: { clientId: res.client_id, content: res.content, author: "client" } })
+        .catch((err) => console.warn("[notify-journal-entry] failed:", err));
+      return res.client_id;
+    },
+    onSuccess: (clientId) => {
+      qc.invalidateQueries({ queryKey: ["referral-requests"] });
+      qc.invalidateQueries({ queryKey: ["client-journal", clientId] });
+      toast.success("Demande envoyée");
+    },
+    onError: () => toast.error("La demande n'a pas pu être envoyée"),
+  });
+}

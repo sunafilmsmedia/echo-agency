@@ -160,28 +160,14 @@ export function useResolveAccessCode(code: string | null) {
     queryKey: ["resolve-code", code],
     enabled: !!code,
     queryFn: async (): Promise<PortalSnapshot | null> => {
+      // La fonction vérifie le code et ne renvoie que la fiche de ce client
+      // et l'identité de l'agence (aucune clé, aucune note interne).
       const upperCode = (code || "").trim().toUpperCase();
-      const { data: codeRow, error: codeErr } = await supabase
-        .from("client_portal_codes")
-        .select("access_code, client_id")
-        .eq("access_code", upperCode)
-        .maybeSingle();
-      if (codeErr) throw codeErr;
-      if (!codeRow) return null;
-      const { data: client, error: clientErr } = await supabase
-        .from("clients")
-        .select("*")
-        .eq("id", codeRow.client_id)
-        .maybeSingle();
-      if (clientErr) throw clientErr;
-      if (!client) return null;
-      const { data: agency, error: agencyErr } = await supabase
-        .from("agency_settings")
-        .select("*")
-        .limit(1)
-        .maybeSingle();
-      if (agencyErr) throw agencyErr;
-      if (!agency) return null;
+      const { data, error } = await supabase.rpc("portal_snapshot", { p_code: upperCode });
+      if (error) throw error;
+      const client = (data as { client?: Client } | null)?.client;
+      const agency = (data as { agency?: AgencySettings } | null)?.agency;
+      if (!client || !agency) return null;
       return { client: client as Client, agency: agency as AgencySettings, accessCode: upperCode };
     },
   });
@@ -246,4 +232,45 @@ export function useAddJournalEntry() {
     },
     onError: (e: any) => toast.error(e?.message ?? "Erreur"),
   });
+}
+
+// ─── Portail client : carnet partagé via les fonctions à code d'accès ────────
+// Le portail ne lit pas la table : la fonction vérifie le code du client.
+
+export function usePortalJournal(code: string | null, clientId: string | undefined) {
+  return useQuery({
+    queryKey: ["client-journal", clientId],
+    enabled: !!code && !!clientId,
+    refetchInterval: 20000, // les réponses de l'agence apparaissent sans recharger
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("portal_journal", { p_code: code });
+      if (error) throw error;
+      return (data ?? []) as ClientJournalEntry[];
+    },
+  });
+}
+
+export function usePortalAddJournalEntry(code: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (content: string) => {
+      const { data: clientId, error } = await supabase.rpc("portal_add_journal_entry", { p_code: code, p_content: content });
+      if (error) throw error;
+      // Courriel à l'agence, sans bloquer l'écran.
+      supabase.functions
+        .invoke("notify-journal-entry", { body: { clientId, content, author: "client" } })
+        .catch((err) => console.warn("[notify-journal-entry] failed:", err));
+      return clientId as string;
+    },
+    onSuccess: (clientId) => {
+      qc.invalidateQueries({ queryKey: ["client-journal", clientId] });
+    },
+    onError: () => toast.error("Ta note n'a pas pu être publiée. Réessaie dans un instant."),
+  });
+}
+
+// Écran de connexion : le code existe-t-il ?
+export async function checkPortalCode(code: string): Promise<{ valid: boolean; error: boolean }> {
+  const { data, error } = await supabase.rpc("portal_check_code", { p_code: code });
+  return { valid: data === true, error: !!error };
 }

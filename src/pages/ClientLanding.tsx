@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Lock, ArrowRight, Loader2, Sparkles, Film, Megaphone, BarChart3, Mail, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useAgencySettingsBySlug } from "@/hooks/usePortal";
+import { useAgencySettingsBySlug, checkPortalCode } from "@/hooks/usePortal";
 import { supabase } from "@/integrations/supabase/client";
 import { EchoTintedLogo } from "@/components/EchoTintedLogo";
 
@@ -50,14 +50,10 @@ export default function ClientLanding() {
     setError("");
     setSubmitting(true);
     const upperCode = code.trim().toUpperCase();
-    const { data, error: qError } = await supabase
-      .from("client_portal_codes")
-      .select("access_code")
-      .eq("access_code", upperCode)
-      .maybeSingle();
+    const { valid, error: qError } = await checkPortalCode(upperCode);
     setSubmitting(false);
     if (qError) { setError("Erreur réseau. Réessaie."); return; }
-    if (!data) { setError("Code introuvable. Vérifie avec ton agence."); return; }
+    if (!valid) { setError("Code introuvable. Vérifie avec ton agence."); return; }
     navigate(`/portail?code=${upperCode}`);
   };
 
