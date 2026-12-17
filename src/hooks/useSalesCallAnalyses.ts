@@ -1,25 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-// Analyse d'un appel faite par l'IA (edge function ghl-calls-sync).
-export interface CallCoaching {
-  summary?: string;
-  outcome?: string;
-  objections?: string[];
-  next_step?: string;
-  strengths?: string[];
-  improvements?: string[];
-  score?: number; // 1 à 10
-}
-
+// Analyse de vente d'un appel, faite par l'IA (edge function ghl-calls-sync).
 export interface SalesCallAnalysis {
   id: string;
   client_id: string;
   call_date: string;
   direction: string | null;
   duration_sec: number | null;
+  contact_name: string | null;
+  call_type: string | null;      // Découverte, Suivi / Closing, Pas une vente, Trop court
+  deal_status: string | null;    // signé / accord verbal, chaud, neutre / à suivre, perdu / pas fit, pas une vente
+  close_probability: number | null; // %
+  score: number | null;          // sur 10
   summary: string | null;
-  coaching: CallCoaching;
+  progress: string | null;       // ce qui a changé depuis l'appel précédent
+  analysis_md: string | null;    // analyse complète, en markdown
+  drive_file_url: string | null;
 }
 
 // Appels analysés, du plus récent au plus ancien. La vue ne contient ni la

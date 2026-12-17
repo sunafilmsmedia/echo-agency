@@ -1,12 +1,22 @@
-import { useMemo, useState } from "react";
-import { ChevronDown, PhoneCall, Star, CalendarCheck, ThumbsUp, Wrench, MessageSquareWarning, ArrowRight } from "lucide-react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, PhoneCall, Star, Handshake, TrendingUp, ExternalLink } from "lucide-react";
 import { useClients } from "@/hooks/useClients";
 import { useSalesCallAnalyses, type SalesCallAnalysis } from "@/hooks/useSalesCallAnalyses";
 
-const BOOKED = "rendez-vous pris";
+const SIGNED = "signé / accord verbal";
+const HOT = "chaud";
+// Appels qui comptent comme de vrais appels de vente (pour les moyennes).
+const isSale = (c: SalesCallAnalysis) => c.call_type === "Découverte" || c.call_type === "Suivi / Closing";
+
+const STATUS_STYLE: Record<string, string> = {
+  [SIGNED]: "bg-emerald-500/15 text-emerald-500",
+  [HOT]: "bg-amber-500/15 text-amber-500",
+  "neutre / à suivre": "bg-sky-500/15 text-sky-500",
+  "perdu / pas fit": "bg-red-500/15 text-red-500",
+};
 
 function scoreColor(score: number) {
-  if (score >= 8) return "text-emerald-500";
+  if (score >= 7.5) return "text-emerald-500";
   if (score >= 5) return "text-amber-500";
   return "text-red-500";
 }
@@ -23,63 +33,87 @@ function formatDate(iso: string) {
 }
 
 function average(calls: SalesCallAnalysis[]) {
-  const scores = calls.map((c) => c.coaching?.score).filter((s): s is number => typeof s === "number");
+  const scores = calls.filter(isSale).map((c) => c.score).filter((s): s is number => typeof s === "number");
   return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
 }
 
-function Bullets({ icon: Icon, title, items, tone }: { icon: typeof ThumbsUp; title: string; items?: string[]; tone: string }) {
-  if (!items || items.length === 0) return null;
+// Rendu minimal du markdown de l'analyse : gras, puces, cases à cocher.
+function inline(text: string): ReactNode {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**")
+      ? <strong key={i} className="font-semibold text-foreground">{part.slice(2, -2)}</strong>
+      : <Fragment key={i}>{part}</Fragment>,
+  );
+}
+
+function Markdown({ text }: { text: string }) {
   return (
-    <div>
-      <p className={`text-[10px] font-bold uppercase tracking-widest mb-1.5 flex items-center gap-1.5 ${tone}`}>
-        <Icon className="w-3 h-3" /> {title}
-      </p>
-      <ul className="space-y-1 text-sm text-foreground/90 list-disc pl-4">
-        {items.map((it, i) => <li key={i}>{it}</li>)}
-      </ul>
+    <div className="text-sm text-foreground/90 space-y-1 leading-relaxed">
+      {text.split("\n").map((raw, i) => {
+        const line = raw.trimEnd();
+        if (!line.trim()) return <div key={i} className="h-2" />;
+        const bullet = line.match(/^\s*[-*]\s+(\[( |x)\]\s+)?(.*)$/i);
+        if (bullet) {
+          return (
+            <div key={i} className="flex gap-2 pl-1">
+              <span className="text-muted-foreground shrink-0">{bullet[1] ? (bullet[2].toLowerCase() === "x" ? "☑" : "☐") : "•"}</span>
+              <span className="min-w-0">{inline(bullet[3])}</span>
+            </div>
+          );
+        }
+        return <p key={i}>{inline(line.replace(/^#+\s*/, ""))}</p>;
+      })}
     </div>
   );
 }
 
 function CallRow({ call }: { call: SalesCallAnalysis }) {
   const [open, setOpen] = useState(false);
-  const c = call.coaching ?? {};
-  const score = typeof c.score === "number" ? c.score : null;
+  const sale = isSale(call);
   return (
     <div className="rounded-xl border border-border/40 bg-background/40">
       <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-3 p-3 text-left">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground">
-            {formatDate(call.call_date)}
+          <p className="text-sm font-medium text-foreground truncate">
+            {call.contact_name?.trim() || "Contact inconnu"}
             <span className="text-muted-foreground font-normal">
+              {` · ${formatDate(call.call_date)}`}
               {call.duration_sec ? ` · ${formatDuration(call.duration_sec)}` : ""}
-              {call.direction === "inbound" ? " · entrant" : call.direction === "outbound" ? " · sortant" : ""}
             </span>
           </p>
-          {c.outcome && (
-            <span className={`inline-block mt-1 text-[11px] px-2 py-0.5 rounded-full ${c.outcome === BOOKED ? "bg-emerald-500/15 text-emerald-500" : "bg-muted text-muted-foreground"}`}>
-              {c.outcome}
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+            {call.call_type && <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">{call.call_type}</span>}
+            {sale && call.deal_status && (
+              <span className={`text-[11px] px-2 py-0.5 rounded-full ${STATUS_STYLE[call.deal_status] ?? "bg-muted text-muted-foreground"}`}>{call.deal_status}</span>
+            )}
+            {sale && call.close_probability != null && (
+              <span className="text-[11px] text-muted-foreground">{call.close_probability} % de chances de closer</span>
+            )}
+          </div>
+          {call.summary && !open && <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">{call.summary}</p>}
         </div>
-        {score != null && (
-          <span className={`text-lg font-bold tabular-nums ${scoreColor(score)}`}>{score}<span className="text-xs text-muted-foreground font-normal">/10</span></span>
+        {sale && call.score != null && (
+          <span className={`text-lg font-bold tabular-nums shrink-0 ${scoreColor(call.score)}`}>
+            {call.score.toFixed(1)}<span className="text-xs text-muted-foreground font-normal">/10</span>
+          </span>
         )}
-        <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown className={`w-4 h-4 text-muted-foreground shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <div className="px-3 pb-4 space-y-4 border-t border-border/40 pt-3">
-          {(c.summary || call.summary) && <p className="text-sm text-foreground/90">{c.summary || call.summary}</p>}
-          <Bullets icon={ThumbsUp} title="Bien fait" items={c.strengths} tone="text-emerald-500" />
-          <Bullets icon={Wrench} title="À améliorer" items={c.improvements} tone="text-amber-500" />
-          <Bullets icon={MessageSquareWarning} title="Objections du prospect" items={c.objections} tone="text-muted-foreground" />
-          {c.next_step && (
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest mb-1.5 flex items-center gap-1.5 text-muted-foreground">
-                <ArrowRight className="w-3 h-3" /> Prochaine étape
+          {call.progress && (
+            <div className="rounded-lg bg-muted/50 p-3">
+              <p className="text-[10px] font-bold uppercase tracking-widest mb-1 flex items-center gap-1.5 text-muted-foreground">
+                <TrendingUp className="w-3 h-3" /> Progression depuis le dernier appel
               </p>
-              <p className="text-sm text-foreground/90">{c.next_step}</p>
+              <p className="text-sm text-foreground/90">{call.progress}</p>
             </div>
+          )}
+          {call.analysis_md ? <Markdown text={call.analysis_md} /> : call.summary && <p className="text-sm">{call.summary}</p>}
+          {call.drive_file_url && (
+            <a href={call.drive_file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground underline underline-offset-2">
+              <ExternalLink className="w-3 h-3" /> Transcript et analyse dans Drive
+            </a>
           )}
         </div>
       )}
@@ -104,8 +138,10 @@ export function AnalyseVenteTab() {
         clientId,
         name: clients.find((cl) => cl.id === clientId)?.name?.trim() || "Client inconnu",
         calls: list,
+        sales: list.filter(isSale).length,
         avg: average(list),
-        booked: list.filter((c) => c.coaching?.outcome === BOOKED).length,
+        signed: list.filter((c) => c.deal_status === SIGNED).length,
+        hot: list.filter((c) => c.deal_status === HOT).length,
       }))
       .sort((a, b) => new Date(b.calls[0].call_date).getTime() - new Date(a.calls[0].call_date).getTime());
   }, [calls, clients]);
@@ -113,25 +149,30 @@ export function AnalyseVenteTab() {
   if (isLoading) return <div className="p-6 text-muted-foreground text-sm">Chargement...</div>;
   if (error) return <div className="p-6 text-sm text-red-500">Impossible de charger les analyses d'appels.</div>;
 
+  const salesAll = calls.filter(isSale);
   const avgAll = average(calls);
-  const bookedAll = calls.filter((c) => c.coaching?.outcome === BOOKED).length;
+  const signedAll = calls.filter((c) => c.deal_status === SIGNED).length;
+  const hotAll = calls.filter((c) => c.deal_status === HOT).length;
 
   return (
     <div className="p-6 space-y-6">
       <div>
         <h2 className="text-lg font-semibold text-foreground">Analyse de vente</h2>
         <p className="text-sm text-muted-foreground">
-          Chaque appel d'un client avec un prospect est analysé automatiquement par l'IA : résumé, points forts, points à améliorer et note sur 10.
+          Chaque appel d'un client avec un prospect est analysé automatiquement par l'IA : statut, chances de closer, objections, note sur 10 et progression d'un appel à l'autre.
         </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-2xl border border-border/40 bg-card p-5">
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2 flex items-center gap-1.5">
-            <PhoneCall className="w-3 h-3" /> Appels analysés
+            <PhoneCall className="w-3 h-3" /> Appels de vente analysés
           </p>
-          <p className="text-3xl font-bold text-foreground tabular-nums">{calls.length}</p>
-          <p className="text-xs text-muted-foreground mt-1">{groups.length} client{groups.length > 1 ? "s" : ""}</p>
+          <p className="text-3xl font-bold text-foreground tabular-nums">{salesAll.length}</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            {groups.length} client{groups.length > 1 ? "s" : ""}
+            {calls.length > salesAll.length ? ` · ${calls.length - salesAll.length} autre${calls.length - salesAll.length > 1 ? "s" : ""} appel${calls.length - salesAll.length > 1 ? "s" : ""}` : ""}
+          </p>
         </div>
         <div className="rounded-2xl border border-border/40 bg-card p-5">
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2 flex items-center gap-1.5">
@@ -143,12 +184,10 @@ export function AnalyseVenteTab() {
         </div>
         <div className="rounded-2xl border border-border/40 bg-card p-5">
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2 flex items-center gap-1.5">
-            <CalendarCheck className="w-3 h-3" /> Rendez-vous pris
+            <Handshake className="w-3 h-3" /> Signés ou accord verbal
           </p>
-          <p className="text-3xl font-bold text-emerald-500 tabular-nums">{bookedAll}</p>
-          <p className="text-xs text-muted-foreground mt-1">
-            {calls.length > 0 ? `${Math.round((bookedAll / calls.length) * 100)} % des appels` : "aucun appel pour l'instant"}
-          </p>
+          <p className="text-3xl font-bold text-emerald-500 tabular-nums">{signedAll}</p>
+          <p className="text-xs text-muted-foreground mt-1">{hotAll} prospect{hotAll > 1 ? "s" : ""} chaud{hotAll > 1 ? "s" : ""}</p>
         </div>
       </div>
 
@@ -170,7 +209,7 @@ export function AnalyseVenteTab() {
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-foreground truncate">{g.name}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {g.calls.length} appel{g.calls.length > 1 ? "s" : ""} · {g.booked} rendez-vous pris · dernier le {formatDate(g.calls[0].call_date)}
+                      {g.sales} appel{g.sales > 1 ? "s" : ""} de vente · {g.signed} signé{g.signed > 1 ? "s" : ""} · {g.hot} chaud{g.hot > 1 ? "s" : ""} · dernier appel le {formatDate(g.calls[0].call_date)}
                     </p>
                   </div>
                   {g.avg != null && (
