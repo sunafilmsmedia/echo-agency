@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, PhoneCall, Star, Handshake, TrendingUp, ExternalLink } from "lucide-react";
+import { ChevronDown, PhoneCall, Star, Handshake, TrendingUp, ExternalLink, MicOff, Loader2 } from "lucide-react";
 import { useClients } from "@/hooks/useClients";
 import { useSalesCallAnalyses, type SalesCallAnalysis } from "@/hooks/useSalesCallAnalyses";
 
@@ -70,6 +70,27 @@ function Markdown({ text }: { text: string }) {
 export function CallRow({ call }: { call: SalesCallAnalysis }) {
   const [open, setOpen] = useState(false);
   const sale = isSale(call);
+  // Appel remonté mais pas analysé : pas d'enregistrement, ou analyse à venir.
+  if (!call.analysis_md) {
+    const noAudio = call.has_audio === false;
+    return (
+      <div className="rounded-xl border border-dashed border-border/60 bg-background/40 p-3 flex items-center gap-3">
+        {noAudio ? <MicOff className="w-4 h-4 text-amber-500 shrink-0" /> : <Loader2 className="w-4 h-4 text-muted-foreground shrink-0" />}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-foreground truncate">
+            {call.contact_name?.trim() || "Contact inconnu"}
+            <span className="text-muted-foreground font-normal">
+              {` · ${formatDate(call.call_date)}`}
+              {call.duration_sec ? ` · ${formatDuration(call.duration_sec)}` : ""}
+            </span>
+          </p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {noAudio ? "Pas d'enregistrement dans Go High Level : impossible à analyser." : "Analyse en attente, elle arrive au prochain passage."}
+          </p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="rounded-xl border border-border/40 bg-background/40">
       <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-3 p-3 text-left">
@@ -138,6 +159,7 @@ export function AnalyseVenteTab() {
         clientId,
         name: clients.find((cl) => cl.id === clientId)?.name?.trim() || "Client inconnu",
         calls: list,
+        noAudio: list.filter((c) => !c.analysis_md && c.has_audio === false).length,
         sales: list.filter(isSale).length,
         avg: averageScore(list),
         signed: list.filter((c) => c.deal_status === SIGNED).length,
@@ -150,6 +172,7 @@ export function AnalyseVenteTab() {
   if (error) return <div className="p-6 text-sm text-red-500">Impossible de charger les analyses d'appels.</div>;
 
   const salesAll = calls.filter(isSale);
+  const analysedAll = calls.filter((c) => !!c.analysis_md);
   const avgAll = averageScore(calls);
   const signedAll = calls.filter((c) => c.deal_status === SIGNED).length;
   const hotAll = calls.filter((c) => c.deal_status === HOT).length;
@@ -171,7 +194,7 @@ export function AnalyseVenteTab() {
           <p className="text-3xl font-bold text-foreground tabular-nums">{salesAll.length}</p>
           <p className="text-xs text-muted-foreground mt-1">
             {groups.length} client{groups.length > 1 ? "s" : ""}
-            {calls.length > salesAll.length ? ` · ${calls.length - salesAll.length} autre${calls.length - salesAll.length > 1 ? "s" : ""} appel${calls.length - salesAll.length > 1 ? "s" : ""}` : ""}
+            {analysedAll.length > salesAll.length ? ` · ${analysedAll.length - salesAll.length} appel${analysedAll.length - salesAll.length > 1 ? "s" : ""} trop court${analysedAll.length - salesAll.length > 1 ? "s" : ""}` : ""}
           </p>
         </div>
         <div className="rounded-2xl border border-border/40 bg-card p-5">
@@ -211,6 +234,11 @@ export function AnalyseVenteTab() {
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {g.sales} appel{g.sales > 1 ? "s" : ""} de vente · {g.signed} signé{g.signed > 1 ? "s" : ""} · {g.hot} chaud{g.hot > 1 ? "s" : ""} · dernier appel le {formatDate(g.calls[0].call_date)}
                     </p>
+                    {g.noAudio > 0 && (
+                      <p className="text-xs text-amber-500 mt-0.5 flex items-center gap-1">
+                        <MicOff className="w-3 h-3" /> {g.noAudio} appel{g.noAudio > 1 ? "s" : ""} sans enregistrement — à activer dans son Go High Level
+                      </p>
+                    )}
                   </div>
                   {g.avg != null && (
                     <span className={`text-xl font-bold tabular-nums ${scoreColor(g.avg)}`}>

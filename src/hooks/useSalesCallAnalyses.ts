@@ -17,6 +17,7 @@ export interface SalesCallAnalysis {
   progress: string | null;       // ce qui a changé depuis l'appel précédent
   analysis_md: string | null;    // analyse complète, en markdown
   drive_file_url?: string | null;
+  has_audio?: boolean | null;    // false : pas d'enregistrement, donc pas d'analyse possible
 }
 
 // Les colonnes numériques peuvent arriver en texte : on les remet en nombres.
