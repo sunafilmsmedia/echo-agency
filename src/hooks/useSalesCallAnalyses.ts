@@ -31,7 +31,14 @@ export function useSalesCallAnalyses() {
         .order("call_date", { ascending: false })
         .limit(1000);
       if (error) throw error;
-      return (data ?? []) as SalesCallAnalysis[];
+      // Les colonnes numériques peuvent arriver en texte : on les remet en nombres.
+      const num = (v: unknown) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
+      return ((data ?? []) as SalesCallAnalysis[]).map((r) => ({
+        ...r,
+        score: num(r.score),
+        close_probability: num(r.close_probability),
+        duration_sec: num(r.duration_sec),
+      }));
     },
   });
 }
