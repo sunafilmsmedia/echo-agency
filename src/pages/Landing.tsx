@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { LandingChat } from "@/components/landing/LandingChat";
 
 /**
- * Echo landing — v2 (editorial premium).
+ * Echo landing — v3 (page CRM : déjà offert + relances avancées à venir).
  * Palette (ONLY): #0A0A0A · #F5F5F0 · #00C853.
  * Typography: Space Grotesk (sans grotesque) + Georgia serif italic (single-word accents).
  * Rule: text is the design. No stock illustrations, no rainbow gradients.
@@ -138,13 +138,13 @@ export default function Landing() {
         </div>
 
         <h1 className="echo-hero-h1" style={{ margin: 0, fontFamily: SANS, fontSize: "clamp(52px, 6.5vw, 92px)", lineHeight: 0.98, fontWeight: 500, letterSpacing: "-0.035em", color: OFFWHITE }}>
-          Ton <span className="serif-italic">business</span> centralisé.
+          Le CRM qui <span className="serif-italic">relance</span> tes leads.
           <br />
-          Ton copilote IA <span className="serif-italic">opérationnel</span>.
+          L'IA qui <span className="serif-italic">analyse</span> tes appels.
         </h1>
 
         <p style={{ margin: "40px auto 0", maxWidth: 640, fontSize: 18.5, lineHeight: 1.55, color: MUTED }}>
-          Une seule app. Tes chiffres, tes clients, ton équipe, tes opérations. L'IA analyse, décide, exécute — <span style={{ color: OFFWHITE }}>52 500 $ MRR moyen</span> chez nos utilisateurs après 6 mois.
+          Tes leads, tes suivis et tes appels au même endroit. Echo relance automatiquement — et, sur demande, <span style={{ color: OFFWHITE }}>un bot IA répond à tes leads et l'IA analyse tes appels de vente</span>.
         </p>
 
         <div style={{ marginTop: 48, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
@@ -168,14 +168,14 @@ export default function Landing() {
           <div style={{ padding: "40px 32px", border: `1px solid ${RULE}`, borderRadius: 12, background: "transparent" }}>
             <p style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: MUTED }}>Avant</p>
             <h3 style={{ margin: "16px 0 24px", fontFamily: SANS, fontSize: 26, fontWeight: 500, letterSpacing: "-0.02em", color: OFFWHITE }}>
-              8 outils. <span className="serif-italic">Zéro</span> vue d'ensemble.
+              Des leads. <span className="serif-italic">Zéro</span> suivi.
             </h3>
             <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 14 }}>
               {[
-                "Notion pour la doc, Airtable pour le CRM, Slack pour l'équipe",
-                "Des chiffres qui vivent dans Excel, pas de consolidation",
-                "3 heures par semaine à recopier de la data",
-                "Aucune IA qui sait où regarder pour te conseiller",
+                "Des leads qui dorment parce que personne ne les relance",
+                "Des suivis qui vivent dans ta tête ou dans un Excel",
+                "Des messages qui restent sans réponse le soir et la fin de semaine",
+                "Aucun retour sur tes appels : tu ne sais pas pourquoi ça ne close pas",
               ].map((t) => (
                 <li key={t} style={{ display: "flex", gap: 12, fontSize: 14.5, lineHeight: 1.5, color: MUTED }}>
                   <span style={{ color: OFFWHITE, opacity: 0.35, flex: "0 0 auto" }}>—</span>
@@ -200,14 +200,14 @@ export default function Landing() {
             <div style={{ position: "relative" }}>
               <p style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: GREEN }}>Avec Echo</p>
               <h3 style={{ margin: "16px 0 24px", fontFamily: SANS, fontSize: 26, fontWeight: 500, letterSpacing: "-0.02em", color: OFFWHITE }}>
-                Une app. <span className="serif-italic">Toute</span> ton opération.
+                Un CRM. <span className="serif-italic">Tous</span> tes suivis.
               </h3>
               <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 14 }}>
                 {[
-                  "Stats clients, marges et problèmes au même endroit",
-                  "L'IA connaît tes chiffres et te dit quoi prioriser aujourd'hui",
-                  "Tâches divisées par équipe, chaque employé a son propre accès",
-                  "Tes clients voient leurs résultats en temps réel — zéro question",
+                  "Relances de base automatiques : aucun lead oublié",
+                  "Bot IA qui répond à tes leads à ta place — sur demande",
+                  "Chaque appel de vente analysé par l'IA, avec une note et quoi améliorer — sur demande",
+                  "Tes leads, tes résultats et ton équipe au même endroit",
                 ].map((t) => (
                   <li key={t} style={{ display: "flex", gap: 12, fontSize: 14.5, lineHeight: 1.5, color: OFFWHITE }}>
                     <span style={{ color: GREEN, flex: "0 0 auto" }}>▲</span>
@@ -288,37 +288,56 @@ export default function Landing() {
       {/* ═════════════ 4 PILLARS — restyled ═════════════ */}
       <section id="pillars" className="echo-section" style={{ maxWidth: 1080, margin: "0 auto", padding: "60px 44px 120px" }}>
         <div style={{ marginBottom: 72 }}>
-          <p style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: MUTED }}>Fonctionnalités</p>
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: GREEN }}>Déjà offert</p>
           <h2 className="echo-section-h2" style={{ margin: "12px 0 0", fontFamily: SANS, fontSize: 44, fontWeight: 500, letterSpacing: "-0.03em", color: OFFWHITE, lineHeight: 1.05 }}>
-            4 piliers pour centraliser <span className="serif-italic">ton business</span>.
+            Ce que ton CRM fait <span className="serif-italic">déjà</span>.
           </h2>
         </div>
 
         <PillarRow
           num="01"
-          eyebrow="IA · analyse en continu"
-          title="Ton copilote qui connaît tes chiffres"
-          desc="Pose des questions directement. Il analyse ton MRR, tes clients, tes marges et tes secteurs, repère les problèmes avant toi — et te dit quoi prioriser aujourd'hui."
+          eyebrow="Relances · inclus"
+          title="Relances de base"
+          desc="Chaque nouveau lead est relancé automatiquement. Tu n'as plus à te rappeler qui tu dois recontacter : le CRM s'en occupe."
         />
         <PillarRow
           num="02"
-          eyebrow="Portail client · white-label"
-          title="Chaque client voit ses résultats en direct"
-          desc="Portail personnalisé pour chaque client. Ils voient leurs chiffres, documents et prochaines étapes — tu réponds à zéro question de statut."
+          eyebrow="Bot IA · sur demande"
+          title="Un bot IA qui répond à tes leads"
+          desc="On l'active pour ton compte quand tu le demandes. Il répond à tes leads à ta place, même quand tu es en rendez-vous ou hors du bureau."
         />
         <PillarRow
           num="03"
-          eyebrow="Équipe · accès par employé"
-          title="Chaque employé a son propre accès"
-          desc="Donne un accès à chacun de tes employés, divise les tâches par équipe, priorités visibles pour tous. Sandra et René savent ce qu'il faut livrer, chacun dans son coin, sans check-in."
-        />
-        <PillarRow
-          num="04"
-          eyebrow="Dashboard · ton identité"
-          title="Ton logo, tes couleurs, ton nom"
-          desc="Echo devient ton logiciel interne. Aucun client ne devine que c'est un outil tiers."
+          eyebrow="Analyse d'appels · sur demande"
+          title="Tes appels analysés par l'IA, dans Echo"
+          desc="Tes appels de vente sont transcrits et analysés tout seuls. Pour chaque appel, tu vois dans Echo une note sur 10, la probabilité de closer et ce qu'il faut améliorer."
           last
         />
+
+        {/* ── Bientôt : relances avancées ── */}
+        <div style={{ marginTop: 96, marginBottom: 36 }}>
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: MUTED }}>Bientôt · en construction</p>
+          <h2 className="echo-section-h2" style={{ margin: "12px 0 16px", fontFamily: SANS, fontSize: 44, fontWeight: 500, letterSpacing: "-0.03em", color: OFFWHITE, lineHeight: 1.05 }}>
+            Les relances <span className="serif-italic">avancées</span>.
+          </h2>
+          <p style={{ margin: 0, maxWidth: 640, fontSize: 16.5, lineHeight: 1.55, color: MUTED }}>
+            La suite logique des relances de base. Ces quatre automatisations sont en train d'être montées.
+          </p>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
+          {[
+            { name: "Confirmation de RDV", desc: "Un rappel part avant chaque rendez-vous pour que ton lead confirme sa présence." },
+            { name: "No-show", desc: "Ton lead ne s'est pas présenté ? Il est relancé pour reprendre un rendez-vous." },
+            { name: "Relance à vie", desc: "Un lead qui n'est pas prêt aujourd'hui reste suivi dans le temps, sans que tu y penses." },
+            { name: "Avis Google", desc: "Après un dossier conclu, ton client reçoit une demande d'avis Google." },
+          ].map((f) => (
+            <div key={f.name} style={{ padding: "24px 22px", border: `1px dashed ${RULE}`, borderRadius: 12, background: BLACK }}>
+              <span style={{ display: "inline-block", fontSize: 10, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: MUTED, border: `1px solid ${RULE}`, padding: "3px 9px", borderRadius: 999, marginBottom: 16 }}>Bientôt</span>
+              <div style={{ fontFamily: SANS, fontSize: 16, fontWeight: 600, color: OFFWHITE, marginBottom: 8 }}>{f.name}</div>
+              <div style={{ fontSize: 13.5, lineHeight: 1.5, color: MUTED }}>{f.desc}</div>
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* ═════════════ STATS BAR ═════════════ */}
@@ -403,8 +422,9 @@ export default function Landing() {
         </div>
         <div>
           {[
-            { q: "C'est un CRM ?", a: "Non — Echo va plus loin qu'un CRM. Tu vois tes stats clients, tes marges, les problèmes à régler, tes secteurs d'activité, et tu divises les tâches par équipe. Un CRM garde juste des contacts ; Echo pilote ton business." },
-            { q: "Ça remplace quoi exactement ?", a: "Notion + Airtable + Slack + un dashboard analytics + un portail client + une carte de tes secteurs. Une seule facture, un seul login, une seule source de vérité." },
+            { q: "C'est un CRM ?", a: "Oui. Echo est un CRM : tes leads, tes suivis et tes relances au même endroit. Tu gardes en plus tes stats clients, tes tâches par équipe et ton portail client." },
+            { q: "Qu'est-ce qui est déjà offert ?", a: "Les relances de base sont incluses. Le bot IA et l'analyse d'appels par l'IA sont offerts sur demande : on les active pour ton compte." },
+            { q: "Les relances avancées, c'est pour quand ?", a: "Elles sont en construction : confirmation de RDV, no-show, relance à vie et avis Google. Elles s'ajouteront aux relances de base." },
             { q: "L'IA lit-elle vraiment mes données ?", a: "Oui. Elle a accès à ton dashboard, tes clients, tes KPI et tes tâches. Elle répond avec des chiffres à toi — jamais des généralités." },
             { q: "Combien de temps pour être opérationnel ?", a: "3 minutes pour créer l'espace. 1 heure pour importer tes clients. Les fondateurs actifs ont fait leur premier RDV client via Echo dans la semaine qui suit." },
             { q: "Puis-je annuler ?", a: "Oui, à tout moment. Aucun engagement. Le plan gratuit reste utilisable indéfiniment." },
