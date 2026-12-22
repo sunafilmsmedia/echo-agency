@@ -58,23 +58,13 @@ export default function Landing() {
           .echo-pillar-row.reversed { flex-direction: column !important; }
           .echo-pricing-grid { grid-template-columns: 1fr !important; }
           .echo-pricing-pro { transform: none !important; }
+          .echo-vs-grid { grid-template-columns: 1fr !important; }
           .echo-stats-grid { grid-template-columns: 1fr 1fr !important; }
           .echo-nav-wrap { padding: 20px !important; }
           .echo-section { padding-left: 20px !important; padding-right: 20px !important; }
           .echo-video-copy h2 { font-size: 40px !important; }
         }
       `}</style>
-
-      {/* ═════════════ URGENCY BAR ═════════════ */}
-      <div style={{ borderBottom: `1px solid ${RULE}`, background: BLACK }}>
-        <div style={{ maxWidth: 1240, margin: "0 auto", padding: "10px 44px", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, fontSize: 12.5, fontFamily: BODY, letterSpacing: "0.02em" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 600, color: GREEN, letterSpacing: "0.12em", textTransform: "uppercase", fontSize: 11 }}>
-            <span style={{ width: 6, height: 6, borderRadius: "50%", background: GREEN, animation: "pulseDot 1.6s ease-in-out infinite" }} />
-            NOW
-          </span>
-          <span style={{ color: MUTED }}>Founder's cohort — 12 places restantes</span>
-        </div>
-      </div>
 
       {/* ═════════════ NAV ═════════════ */}
       <nav className="echo-nav-wrap" style={{ position: "sticky", top: 0, zIndex: 20, background: `${BLACK}f2`, backdropFilter: "blur(12px)", borderBottom: `1px solid ${RULE}`, padding: "18px 44px" }}>
@@ -89,7 +79,7 @@ export default function Landing() {
             <div className="echo-hide-mobile" style={{ display: "flex", alignItems: "center", gap: 30 }}>
               {[
                 { label: "Fonctionnalités", href: "#pillars" },
-                { label: "Preuve", href: "#proof" },
+                { label: "Intégrations", href: "#proof" },
                 { label: "Tarifs", href: "#pricing" },
                 { label: "FAQ", href: "#faq" },
               ].map((l) => (
@@ -134,7 +124,7 @@ export default function Landing() {
         <div className="echo-section" style={{ position: "relative", zIndex: 1, maxWidth: 1080, margin: "0 auto", padding: "140px 44px 120px", textAlign: "center" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 9, padding: "6px 14px", borderRadius: 999, border: `1px solid ${RULE}`, marginBottom: 40, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: MUTED, background: BLACK }}>
           <span style={{ width: 6, height: 6, borderRadius: "50%", background: GREEN, boxShadow: `0 0 10px ${GREEN}` }} />
-          348 fondateurs actifs
+          CRM · relances · IA
         </div>
 
         <h1 className="echo-hero-h1" style={{ margin: 0, fontFamily: SANS, fontSize: "clamp(52px, 6.5vw, 92px)", lineHeight: 0.98, fontWeight: 500, letterSpacing: "-0.035em", color: OFFWHITE }}>
@@ -228,10 +218,10 @@ export default function Landing() {
         <div style={{ position: "relative", marginBottom: 44 }}>
           <p style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: MUTED }}>Intégrations natives</p>
           <h2 className="echo-section-h2" style={{ margin: "12px 0 20px", fontFamily: SANS, fontSize: 44, fontWeight: 500, letterSpacing: "-0.03em", color: OFFWHITE, lineHeight: 1.05 }}>
-            Chaque tracker est <span className="serif-italic">personnalisé</span> à ton business.
+            Ton CRM <span className="serif-italic">branché</span> à tes outils.
           </h2>
           <p style={{ margin: 0, maxWidth: 640, fontSize: 16.5, lineHeight: 1.55, color: MUTED }}>
-            Connecte tes outils existants et Echo aggrège tout dans un dashboard unifié. Tes chiffres vivants, pas des copies statiques.
+            Connecte tes outils existants : tes rendez-vous, tes paiements et tes chiffres arrivent au même endroit que tes leads.
           </p>
         </div>
 
@@ -249,7 +239,7 @@ export default function Landing() {
             },
             {
               name: "Calendly",
-              desc: "Compteur automatique de RDV/semaine dans tes KPI de croissance.",
+              desc: "Tes rendez-vous pris sont comptés automatiquement, semaine après semaine.",
               icon: (<><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><circle cx="12" cy="14" r="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/></>),
             },
             {
@@ -281,7 +271,7 @@ export default function Landing() {
         </div>
 
         <p style={{ position: "relative", marginTop: 32, fontSize: 13, color: MUTED, textAlign: "center" }}>
-          + des dizaines d'autres outils via webhooks personnalisés
+          + d'autres outils sur demande, branchés pendant ton installation
         </p>
       </section>
 
@@ -340,73 +330,44 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* ═════════════ STATS BAR ═════════════ */}
-      <section className="echo-section" style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 44px 120px" }}>
-        <div className="echo-stats-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 0, borderTop: `1px solid ${RULE}`, borderBottom: `1px solid ${RULE}` }}>
-          {[
-            { value: "348", label: "Fondateurs actifs" },
-            { value: "12.1 M $", label: "Revenu généré sur Echo" },
-            { value: "52 500 $", label: "MRR moyen après 6 mois" },
-            { value: "3 min", label: "Setup complet" },
-          ].map((s, i, arr) => (
-            <div key={s.label} style={{ padding: "40px 24px", borderRight: i === arr.length - 1 ? "none" : `1px solid ${RULE}` }}>
-              <div style={{ fontFamily: SANS, fontSize: 36, fontWeight: 500, letterSpacing: "-0.02em", color: OFFWHITE }}>{s.value}</div>
-              <div style={{ marginTop: 6, fontSize: 12, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", color: MUTED }}>{s.label}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* ═════════════ PRICING ═════════════ */}
       <section id="pricing" className="echo-section" style={{ position: "relative", maxWidth: 1080, margin: "0 auto", padding: "40px 44px 120px" }}>
         <div aria-hidden style={{ position: "absolute", left: "50%", top: 240, transform: "translateX(-50%)", width: 700, height: 400, borderRadius: "50%", background: `radial-gradient(circle, rgba(0,200,83,0.10), transparent 65%)`, filter: "blur(50px)", pointerEvents: "none" }} />
         <div style={{ position: "relative", marginBottom: 60 }}>
           <p style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: MUTED }}>Tarifs</p>
           <h2 className="echo-section-h2" style={{ margin: "12px 0 0", fontFamily: SANS, fontSize: 44, fontWeight: 500, letterSpacing: "-0.03em", color: OFFWHITE, lineHeight: 1.05 }}>
-            Choisis ton <span className="serif-italic">plan</span>.
+            Un prix <span className="serif-italic">simple</span>.
           </h2>
         </div>
 
-        <div className="echo-pricing-grid" style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 20 }}>
+        <div className="echo-pricing-grid" style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 20, maxWidth: 820 }}>
           <PricingCard
-            name="Gratuit"
-            tagline="Tracker de base, sans frais"
-            price="0 $"
-            ctaLabel="Démarrer gratuitement"
-            onSelect={() => navigate("/login?intent=create&plan=free")}
-            features={[
-              "Création de ton tracker — sans frais",
-              "Jusqu'à 2 membres",
-              "Dashboard, KPI, tâches, gestion clients",
-              "Tous les conseillers IA Claude",
-            ]}
-          />
-          <PricingCard
-            name="Pro"
-            tagline="Tout débloqué pour une petite équipe"
-            price="27 $"
+            name="Echo CRM"
+            tagline="Ton CRM, tes relances et ton suivi de leads"
+            price="127 $"
             featured
-            ctaLabel="Choisir Pro"
-            onSelect={() => navigate("/login?intent=create&plan=pro")}
+            ctaLabel="Book a Call"
+            onSelect={() => navigate("/login?intent=create")}
             features={[
-              "Tout ce qui est inclus dans Gratuit",
-              "Jusqu'à 5 membres",
-              "Personnalisation complète (logo, couleurs, nom)",
-              "Connexion Stripe — track ton revenu réel",
-              "Toutes les intégrations (Google Calendar, etc.)",
+              "CRM : tes leads et tes suivis au même endroit",
+              "Relances de base automatiques",
+              "Bot IA — sur demande",
+              "Analyse d'appels par l'IA dans Echo — sur demande",
+              "Relances avancées dès qu'elles sont prêtes",
             ]}
           />
           <PricingCard
-            name="Business"
-            tagline="Pour les équipes grandissantes"
-            price="57 $"
-            ctaLabel="Choisir Business"
-            onSelect={() => navigate("/login?intent=create&plan=business")}
+            name="Installation"
+            tagline="Prix personnalisé, selon ce qu'il y a à monter pour toi"
+            price="Sur mesure"
+            suffix=""
+            ctaLabel="Demander mon prix"
+            onSelect={() => navigate("/login?intent=create")}
             features={[
-              "Tout ce qui est inclus dans Pro",
-              "Jusqu'à 10 membres",
-              "KPI multi-employés avancé",
-              "Support prioritaire",
+              "Mise en place de ton CRM",
+              "Branchement de tes outils existants",
+              "Tes relances configurées pour ton business",
+              "Prix établi ensemble, avant de commencer",
             ]}
           />
         </div>
@@ -426,9 +387,9 @@ export default function Landing() {
             { q: "Qu'est-ce qui est déjà offert ?", a: "Les relances de base sont incluses. Le bot IA et l'analyse d'appels par l'IA sont offerts sur demande : on les active pour ton compte." },
             { q: "Les relances avancées, c'est pour quand ?", a: "Elles sont en construction : confirmation de RDV, no-show, relance à vie et avis Google. Elles s'ajouteront aux relances de base." },
             { q: "L'IA lit-elle vraiment mes données ?", a: "Oui. Elle a accès à ton dashboard, tes clients, tes KPI et tes tâches. Elle répond avec des chiffres à toi — jamais des généralités." },
-            { q: "Combien de temps pour être opérationnel ?", a: "3 minutes pour créer l'espace. 1 heure pour importer tes clients. Les fondateurs actifs ont fait leur premier RDV client via Echo dans la semaine qui suit." },
-            { q: "Puis-je annuler ?", a: "Oui, à tout moment. Aucun engagement. Le plan gratuit reste utilisable indéfiniment." },
-            { q: "Mes clients savent-ils que c'est Echo ?", a: "Non. Ton logo, tes couleurs, ton nom de domaine (Business+). Zéro branding Echo visible côté client." },
+            { q: "Combien ça coûte ?", a: "127 $ par mois. L'installation est à part : son prix est personnalisé, selon ce qu'il y a à monter pour ton business. On te le donne avant de commencer." },
+            { q: "Puis-je annuler ?", a: "Oui, à tout moment. Aucun engagement." },
+            { q: "Mes clients savent-ils que c'est Echo ?", a: "Non. Ton logo, tes couleurs, ton nom. Aucun branding Echo visible côté client." },
           ].map((item, i) => (
             <FaqItem key={i} q={item.q} a={item.a} />
           ))}
@@ -537,10 +498,10 @@ function PillarRow({ num, eyebrow, title, desc, last }: {
 
 // ─── Pricing card — clean editorial ───────────────────────────────────────────
 
-function PricingCard({ name, tagline, price, features, ctaLabel, onSelect, featured }: {
+function PricingCard({ name, tagline, price, features, ctaLabel, onSelect, featured, suffix = "/mois" }: {
   name: string; tagline: string; price: string;
   features: string[];
-  ctaLabel: string; onSelect: () => void; featured?: boolean;
+  ctaLabel: string; onSelect: () => void; featured?: boolean; suffix?: string;
 }) {
   return (
     <div className={featured ? "echo-pricing-pro" : ""}
@@ -559,12 +520,12 @@ function PricingCard({ name, tagline, price, features, ctaLabel, onSelect, featu
           position: "absolute", top: -12, left: 24,
           fontSize: 10, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase",
           color: BLACK, background: GREEN, padding: "4px 10px", borderRadius: 999,
-        }}>Le plus populaire</span>
+        }}>Abonnement</span>
       )}
       <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: MUTED }}>{name}</div>
       <div style={{ marginTop: 20, display: "flex", alignItems: "baseline", gap: 6 }}>
         <span style={{ fontFamily: SANS, fontSize: 52, fontWeight: 500, letterSpacing: "-0.03em", color: OFFWHITE }}>{price}</span>
-        <span style={{ fontSize: 14, color: MUTED }}>/mois</span>
+        {suffix && <span style={{ fontSize: 14, color: MUTED }}>{suffix}</span>}
       </div>
       <p style={{ margin: "12px 0 32px", fontSize: 14, color: MUTED, lineHeight: 1.5 }}>{tagline}</p>
 
