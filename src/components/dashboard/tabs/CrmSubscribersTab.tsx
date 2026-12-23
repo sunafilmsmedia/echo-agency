@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useClients } from "@/hooks/useClients";
 import {
-  useCrmSubscribers, useSaveCrmSubscriber, useDeleteCrmSubscriber,
+  useCrmSubscribers, useSaveCrmSubscriber, useDeleteCrmSubscriber, useSyncCrmSubscribers,
   type CrmSubscriberStatus, type CrmSubscriberWithUsage,
 } from "@/hooks/useCrmSubscribers";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Pencil, Trash2, Users, Wallet, Hourglass, PhoneCall, Loader2, Link2, Link2Off } from "lucide-react";
+import { Plus, Pencil, Trash2, Users, Wallet, Hourglass, PhoneCall, Loader2, Link2, Link2Off, RefreshCw } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import type { Client } from "@/integrations/supabase/client";
 
@@ -19,10 +19,11 @@ const DEFAULT_PRICE = 127;
 const STATUS: Record<CrmSubscriberStatus, { label: string; cls: string }> = {
   actif:    { label: "Actif",    cls: "bg-emerald-500/15 text-emerald-500" },
   essai:    { label: "En essai", cls: "bg-sky-500/15 text-sky-500" },
+  installation: { label: "En installation", cls: "bg-violet-500/15 text-violet-500" },
   en_pause: { label: "En pause", cls: "bg-amber-500/15 text-amber-500" },
   annule:   { label: "Annulé",   cls: "bg-red-500/15 text-red-500" },
 };
-const STATUS_ORDER: CrmSubscriberStatus[] = ["actif", "essai", "en_pause", "annule"];
+const STATUS_ORDER: CrmSubscriberStatus[] = ["actif", "essai", "installation", "en_pause", "annule"];
 
 type ClientWithCrm = Client & { ghl_location_id?: string | null; email?: string | null };
 
@@ -172,6 +173,7 @@ export function CrmSubscribersTab() {
   const { data: subscribers = [], isLoading, error } = useCrmSubscribers();
   const { data: clients = [] } = useClients();
   const remove = useDeleteCrmSubscriber();
+  const sync = useSyncCrmSubscribers();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CrmSubscriberWithUsage | undefined>();
@@ -213,7 +215,13 @@ export function CrmSubscribersTab() {
           <h2 className="text-xl font-bold text-foreground tracking-tight mt-0.5">Abonnés CRM</h2>
           <p className="text-sm text-muted-foreground mt-1">Les personnes qui paient pour le CRM, séparées de tes clients d'agence.</p>
         </div>
-        <Button onClick={openNew} size="sm"><Plus className="w-4 h-4 mr-1.5" /> Ajouter un abonné</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => sync.mutate()} disabled={sync.isPending} size="sm" variant="outline"
+                  title="Vérifie les abonnements dans le CRM. Se fait aussi tout seul chaque heure.">
+            <RefreshCw className={`w-4 h-4 mr-1.5 ${sync.isPending ? "animate-spin" : ""}`} /> Synchroniser avec le CRM
+          </Button>
+          <Button onClick={openNew} size="sm"><Plus className="w-4 h-4 mr-1.5" /> Ajouter un abonné</Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -231,7 +239,7 @@ export function CrmSubscribersTab() {
           </div>
           <p className="text-sm font-semibold text-foreground mt-3">Aucun abonné CRM pour l'instant</p>
           <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
-            Ajoute ton premier abonné. S'il est déjà client de l'agence, choisis-le dans la liste et son sous-compte CRM se remplit tout seul.
+            Dès qu'une personne prend un forfait dans le CRM, elle apparaît ici toute seule (vérifié chaque heure). Tu peux aussi en ajouter une à la main.
           </p>
           <Button onClick={openNew} size="sm" className="mt-4"><Plus className="w-4 h-4 mr-1.5" /> Ajouter un abonné</Button>
         </div>
@@ -303,7 +311,7 @@ export function CrmSubscribersTab() {
                             <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
                           </button>
                           <button
-                            onClick={() => { if (confirm(`Supprimer l'abonné « ${s.name} » ? Ses appels et analyses ne sont pas supprimés.`)) remove.mutate(s.id); }}
+                            onClick={() => { if (confirm(`Supprimer l'abonné « ${s.name} » ? Ses appels et analyses ne sont pas supprimés. S'il a encore un forfait dans le CRM, il reviendra à la prochaine synchronisation : mets-le plutôt « Annulé ».`)) remove.mutate(s.id); }}
                             className="p-1.5 rounded hover:bg-destructive/10" title="Supprimer">
                             <Trash2 className="w-3.5 h-3.5 text-muted-foreground hover:text-destructive" />
                           </button>

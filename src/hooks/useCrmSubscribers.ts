@@ -4,7 +4,7 @@ import { toast } from "sonner";
 
 // Abonné au CRM (SaaS) — séparé des clients d'agence. Table crm_subscribers,
 // réservée au propriétaire d'Echo.
-export type CrmSubscriberStatus = "essai" | "actif" | "en_pause" | "annule";
+export type CrmSubscriberStatus = "installation" | "essai" | "actif" | "en_pause" | "annule";
 
 export interface CrmSubscriber {
   id: string;
@@ -106,5 +106,42 @@ export function useDeleteCrmSubscriber() {
       toast.success("Abonné supprimé.");
     },
     onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+// Résultat de la synchronisation avec le compte agence du CRM (fonction crm-subscribers-sync).
+export interface CrmSyncResult {
+  ok: boolean;
+  subAccounts?: number;
+  added?: string[];
+  updated?: string[];
+  includedWithAgency?: number;
+  errors?: string[];
+  error?: string;
+}
+
+export function useSyncCrmSubscribers() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<CrmSyncResult> => {
+      const { data, error } = await supabase.functions.invoke("crm-subscribers-sync", { body: {} });
+      if (error) throw error;
+      return data as CrmSyncResult;
+    },
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["crm-subscribers"] });
+      if (r.error || (r.errors?.length ?? 0) > 0) {
+        toast.error(r.error ?? `Synchronisation incomplète : ${r.errors!.length} sous-compte(s) en erreur.`);
+        return;
+      }
+      const added = r.added?.length ?? 0;
+      const updated = r.updated?.length ?? 0;
+      toast.success(
+        added + updated === 0
+          ? `Tout est à jour (${r.subAccounts ?? 0} sous-comptes vérifiés, aucun nouvel abonnement).`
+          : `${added} abonné(s) ajouté(s), ${updated} mis à jour.`,
+      );
+    },
+    onError: (e: Error) => toast.error(`Synchronisation impossible : ${e.message}`),
   });
 }
