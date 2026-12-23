@@ -48,7 +48,7 @@ const AGENCY_CC = "sunafilmsmedia@gmail.com";
 const APP_BASE_URL_FALLBACK = "https://echo.sunafilmsmedia.com";
 const AGENCY_FROM_EMAIL = "contact@sunafilmsmedia.com";
 // Identité Echo pour les abonnés CRM.
-const ECHO = { name: "Echo", green: "#00C853", black: "#0A0A0A", offWhite: "#F5F5F0" };
+const ECHO = { name: "Echo", sender: "Echo - Ton CRM", green: "#00C853", black: "#0A0A0A", offWhite: "#F5F5F0" };
 
 type Status = "essai" | "actif" | "en_pause" | "annule" | "installation";
 
@@ -94,7 +94,7 @@ function accessEmailHtml(o: { firstName: string; code: string; url: string }) {
         </p>
       </div>
       <div style="padding:14px 24px;border-top:1px solid #1f1f1f;">
-        <p style="margin:0;color:#6b6b66;font-size:11px;text-align:center;">Echo · CRM, relances et IA</p>
+        <p style="margin:0;color:#6b6b66;font-size:11px;text-align:center;">Echo - Ton CRM</p>
       </div>
     </div>
   </div>
@@ -142,7 +142,7 @@ async function sendAccessEmail(supabase: any, subscriberId: string | null, testT
     method: "POST",
     headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: `${ECHO.name} <${fromEmail}>`,
+      from: `${ECHO.sender} <${fromEmail}>`,
       to: [to],
       ...(testTo ? {} : { cc: [AGENCY_CC] }),
       subject: `${testTo ? "[EXEMPLE] " : ""}Ton centre client ${ECHO.name} est prêt`,

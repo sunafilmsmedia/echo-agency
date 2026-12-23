@@ -169,7 +169,7 @@ export default function SubscriberPortal() {
           </div>
         )}
 
-        <p className="text-center text-[11px] text-muted-foreground pt-2">{agencyName} · propulsé par Echo</p>
+        <p className="text-center text-[11px] text-muted-foreground pt-2">Echo - Ton CRM</p>
       </div>
     </div>
   );
