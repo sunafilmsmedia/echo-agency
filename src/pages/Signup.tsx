@@ -39,11 +39,9 @@ export default function Signup() {
 
     // 1) Vérifie que le code d'invitation existe (case-insensitive)
     const normalizedCode = inviteCode.trim().toUpperCase();
-    const { data: agency, error: agencyErr } = await supabase
-      .from("agency_settings")
-      .select("id, name")
-      .eq("invite_code", normalizedCode)
-      .maybeSingle();
+    // Passe par une fonction Supabase : la table agency_settings n'est plus lisible sans connexion.
+    const { data: agencyRows, error: agencyErr } = await supabase.rpc("public_check_invite_code", { p_code: normalizedCode });
+    const agency = ((agencyRows ?? []) as { id: string; name: string }[])[0] ?? null;
 
     if (agencyErr || !agency) {
       setLoading(false);

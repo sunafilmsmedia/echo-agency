@@ -25,13 +25,11 @@ export function useAgencySettingsBySlug(slug: string | undefined) {
     queryKey: ["agency-settings-slug", slug],
     enabled: !!slug,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("agency_settings")
-        .select("*")
-        .eq("slug", slug!)
-        .maybeSingle();
+      // Page publique : on ne reçoit que le nom et la couleur, par une fonction Supabase.
+      const { data, error } = await supabase.rpc("public_agency_by_slug", { p_slug: slug! });
       if (error) throw error;
-      return data as AgencySettings | null;
+      const row = ((data ?? []) as Pick<AgencySettings, "id" | "name" | "slug" | "color">[])[0];
+      return row ?? null;
     },
   });
 }
