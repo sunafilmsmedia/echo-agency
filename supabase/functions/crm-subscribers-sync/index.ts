@@ -17,6 +17,11 @@
 // courriel et qu'il n'est pas déjà client d'agence (ceux-là ont déjà leur
 // espace client). Un seul envoi automatique par abonné (access_sent_at).
 //
+// Les abonnés CRM reçoivent ce courriel aux couleurs d'Echo (vert et noir), pas
+// à celles de l'agence. Secrets facultatifs : ECHO_RESEND_API_KEY (clé Resend
+// propre à Echo) et ECHO_FROM_EMAIL (adresse d'envoi). Sans eux, l'envoi passe
+// par la clé et l'adresse de l'agence.
+//
 // POST {}                → synchronise et renvoie le détail
 // POST { dryRun: true }  → calcule sans rien écrire ni envoyer
 // POST { action: "send_access", subscriber_id }
@@ -41,6 +46,9 @@ const CONCURRENCY = 5;
 
 const AGENCY_CC = "sunafilmsmedia@gmail.com";
 const APP_BASE_URL_FALLBACK = "https://echo.sunafilmsmedia.com";
+const AGENCY_FROM_EMAIL = "contact@sunafilmsmedia.com";
+// Identité Echo pour les abonnés CRM.
+const ECHO = { name: "Echo", green: "#00C853", black: "#0A0A0A", offWhite: "#F5F5F0" };
 
 type Status = "essai" | "actif" | "en_pause" | "annule" | "installation";
 
@@ -56,36 +64,37 @@ function generateAccessCode(): string {
   return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
 }
 
-function accessEmailHtml(o: { firstName: string; agencyName: string; color: string; code: string; url: string }) {
+function accessEmailHtml(o: { firstName: string; code: string; url: string }) {
   return `<!DOCTYPE html>
 <html>
-<body style="margin:0;padding:0;background:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+<body style="margin:0;padding:0;background:${ECHO.offWhite};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
   <div style="max-width:560px;margin:0 auto;padding:32px 20px;">
-    <div style="background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.06);">
-      <div style="padding:24px;background:linear-gradient(135deg, ${o.color}, ${o.color}dd);color:#fff;">
-        <p style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px;opacity:0.85;">Centre client · ${escapeHtml(o.agencyName)}</p>
-        <p style="margin:8px 0 0;font-size:22px;font-weight:700;">Bienvenue${o.firstName ? `, ${escapeHtml(o.firstName)}` : ""} 🤝</p>
+    <div style="background:${ECHO.black};border-radius:16px;overflow:hidden;">
+      <div style="padding:28px 24px 8px;">
+        <p style="margin:0;font-size:20px;font-weight:800;letter-spacing:-0.5px;color:#ffffff;">echo<span style="color:${ECHO.green};">.</span></p>
+        <p style="margin:22px 0 0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1.5px;color:${ECHO.green};">Centre client</p>
+        <p style="margin:8px 0 0;font-size:24px;font-weight:700;color:#ffffff;">Bienvenue${o.firstName ? `, ${escapeHtml(o.firstName)}` : ""}</p>
       </div>
-      <div style="padding:28px 24px;">
-        <p style="margin:0 0 16px;color:#111827;font-size:15px;line-height:1.55;">
+      <div style="padding:16px 24px 28px;">
+        <p style="margin:0 0 16px;color:#d4d4d0;font-size:15px;line-height:1.55;">
           Ton centre client est prêt et il est relié à ton CRM. Voici ton code d'accès personnel&nbsp;:
         </p>
-        <div style="margin:20px 0;padding:20px;text-align:center;border:2px dashed ${o.color};border-radius:12px;background:${o.color}0d;">
-          <p style="margin:0 0 6px;font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:1.5px;font-weight:600;">Ton code d'accès</p>
-          <p style="margin:0;font-family:'Menlo','Monaco',monospace;font-size:34px;font-weight:800;letter-spacing:8px;color:${o.color};">${escapeHtml(o.code)}</p>
+        <div style="margin:20px 0;padding:20px;text-align:center;border:1px solid ${ECHO.green};border-radius:12px;background:#111111;">
+          <p style="margin:0 0 6px;font-size:11px;color:#9a9a95;text-transform:uppercase;letter-spacing:1.5px;font-weight:600;">Ton code d'accès</p>
+          <p style="margin:0;font-family:'Menlo','Monaco',monospace;font-size:34px;font-weight:800;letter-spacing:8px;color:${ECHO.green};">${escapeHtml(o.code)}</p>
         </div>
         <div style="margin-top:24px;text-align:center;">
           <a href="${escapeHtml(o.url)}"
-             style="display:inline-block;padding:14px 28px;background:${o.color};color:#fff;text-decoration:none;border-radius:10px;font-weight:600;font-size:15px;">
+             style="display:inline-block;padding:14px 28px;background:${ECHO.green};color:${ECHO.black};text-decoration:none;border-radius:999px;font-weight:700;font-size:15px;">
             Ouvrir mon centre client →
           </a>
         </div>
-        <p style="margin:24px 0 0;color:#6b7280;font-size:13px;line-height:1.5;">
-          Garde ce code en sûreté — c'est ta clé personnelle. Si tu as des questions, réponds simplement à ce courriel.
+        <p style="margin:24px 0 0;color:#9a9a95;font-size:13px;line-height:1.5;">
+          Garde ce code en sûreté, c'est ta clé personnelle. Si tu as des questions, réponds simplement à ce courriel.
         </p>
       </div>
-      <div style="padding:16px 24px;background:#fafbfc;border-top:1px solid #eef0f2;">
-        <p style="margin:0;color:#9ca3af;font-size:11px;text-align:center;">${escapeHtml(o.agencyName)} · propulsé par Echo</p>
+      <div style="padding:14px 24px;border-top:1px solid #1f1f1f;">
+        <p style="margin:0;color:#6b6b66;font-size:11px;text-align:center;">Echo · CRM, relances et IA</p>
       </div>
     </div>
   </div>
@@ -98,8 +107,11 @@ function accessEmailHtml(o: { firstName: string; agencyName: string; color: stri
 // deno-lint-ignore no-explicit-any
 async function sendAccessEmail(supabase: any, subscriberId: string | null, testTo?: string) {
   const { data: agency } = await supabase
-    .from("agency_settings").select("name, color, resend_api_key, notification_email").limit(1).maybeSingle();
-  if (!agency?.resend_api_key) return { ok: false, reason: "Clé Resend manquante dans les réglages d'Echo." };
+    .from("agency_settings").select("resend_api_key").limit(1).maybeSingle();
+  // Clé et adresse propres à Echo si elles existent, sinon celles de l'agence.
+  const resendKey = Deno.env.get("ECHO_RESEND_API_KEY") || agency?.resend_api_key;
+  const fromEmail = Deno.env.get("ECHO_FROM_EMAIL") || AGENCY_FROM_EMAIL;
+  if (!resendKey) return { ok: false, reason: "Clé Resend manquante." };
 
   let sub: { id: string; name: string; email: string | null; access_code: string | null } | null = null;
   let to = testTo ?? "";
@@ -125,20 +137,17 @@ async function sendAccessEmail(supabase: any, subscriberId: string | null, testT
     if (!code) return { ok: false, reason: "Impossible de créer un code d'accès unique." };
   }
 
-  const agencyName = agency.name ?? "Mon agence";
   const base = Deno.env.get("APP_BASE_URL") ?? APP_BASE_URL_FALLBACK;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${agency.resend_api_key}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: `${agencyName} <contact@sunafilmsmedia.com>`,
+      from: `${ECHO.name} <${fromEmail}>`,
       to: [to],
       ...(testTo ? {} : { cc: [AGENCY_CC] }),
-      subject: `${testTo ? "[EXEMPLE] " : ""}🔑 Ton centre client ${agencyName} est prêt`,
+      subject: `${testTo ? "[EXEMPLE] " : ""}Ton centre client ${ECHO.name} est prêt`,
       html: accessEmailHtml({
         firstName: testTo ? "Prénom" : (sub!.name ?? "").trim().split(/\s+/)[0] ?? "",
-        agencyName,
-        color: agency.color ?? "#7c3aed",
         code,
         url: `${base}/abonne?code=${code}`,
       }),

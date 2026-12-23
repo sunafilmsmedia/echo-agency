@@ -90,8 +90,10 @@ export default function SubscriberPortal() {
   }
 
   const { subscriber, agency } = snapshot.data;
-  const color = agency?.color || "#7c3aed";
-  const agencyName = agency?.name || "Echo";
+  // Les abonnés CRM voient Echo (vert et noir), pas l'identité de l'agence.
+  void agency;
+  const color = "#00C853";
+  const agencyName = "Echo";
   const firstName = subscriber.name.trim().split(/\s+/)[0] ?? "";
   const list = calls.data ?? [];
   const sales = list.filter(isSale);
