@@ -67,8 +67,8 @@ function Markdown({ text }: { text: string }) {
   );
 }
 
-export function CallRow({ call }: { call: SalesCallAnalysis }) {
-  const [open, setOpen] = useState(false);
+export function CallRow({ call, defaultOpen = false }: { call: SalesCallAnalysis; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const sale = isSale(call);
   // Appel remonté mais pas analysé : pas d'enregistrement, ou analyse à venir.
   if (!call.analysis_md) {
