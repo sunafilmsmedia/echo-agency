@@ -19,6 +19,8 @@ export interface CrmSubscriber {
   started_at: string | null;
   cancelled_at: string | null;
   notes: string | null;
+  access_code: string | null;      // code du centre client (page /abonne)
+  access_sent_at: string | null;   // dernier envoi du courriel d'accès
   created_at: string;
   updated_at: string;
 }
@@ -36,7 +38,7 @@ export interface CrmSubscriberUsage {
 
 export type CrmSubscriberWithUsage = CrmSubscriber & { usage: CrmSubscriberUsage | null };
 
-export type CrmSubscriberInput = Omit<CrmSubscriber, "id" | "created_at" | "updated_at">;
+export type CrmSubscriberInput = Omit<CrmSubscriber, "id" | "created_at" | "updated_at" | "access_code" | "access_sent_at">;
 
 const num = (v: unknown) => (v == null || v === "" || Number.isNaN(Number(v)) ? 0 : Number(v));
 
@@ -114,6 +116,8 @@ export interface CrmSyncResult {
   ok: boolean;
   subAccounts?: number;
   added?: string[];
+  emailed?: string[];
+  notEmailed?: string[];
   updated?: string[];
   includedWithAgency?: number;
   errors?: string[];
@@ -143,5 +147,29 @@ export function useSyncCrmSubscribers() {
       );
     },
     onError: (e: Error) => toast.error(`Synchronisation impossible : ${e.message}`),
+  });
+}
+
+// Envoie (ou renvoie) à un abonné le courriel avec son code et le lien de son centre client.
+export function useSendCrmAccess() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (subscriberId: string) => {
+      const { data, error } = await supabase.functions.invoke("crm-subscribers-sync", {
+        body: { action: "send_access", subscriber_id: subscriberId },
+      });
+      // En cas de refus, la fonction renvoie la raison dans le corps de la réponse.
+      if (error) {
+        const reason = await (error as { context?: Response }).context?.json?.().then((b: { reason?: string }) => b?.reason).catch(() => null);
+        throw new Error(reason || error.message);
+      }
+      if (!data?.ok) throw new Error(data?.reason ?? "Envoi impossible.");
+      return data as { ok: true; to: string };
+    },
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["crm-subscribers"] });
+      toast.success(`Accès envoyé à ${r.to}.`);
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
 }

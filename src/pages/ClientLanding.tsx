@@ -53,7 +53,13 @@ export default function ClientLanding() {
     const { valid, error: qError } = await checkPortalCode(upperCode);
     setSubmitting(false);
     if (qError) { setError("Erreur réseau. Réessaie."); return; }
-    if (!valid) { setError("Code introuvable. Vérifie avec ton agence."); return; }
+    if (!valid) {
+      // Pas un client d'agence : peut-être un abonné CRM.
+      const { data: sub } = await supabase.rpc("crm_portal_snapshot", { p_code: upperCode });
+      if (sub) { navigate(`/abonne?code=${upperCode}`); return; }
+      setError("Code introuvable. Vérifie avec ton agence.");
+      return;
+    }
     navigate(`/portail?code=${upperCode}`);
   };
 

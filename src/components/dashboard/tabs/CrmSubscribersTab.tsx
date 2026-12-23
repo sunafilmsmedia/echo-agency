@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useClients } from "@/hooks/useClients";
 import {
-  useCrmSubscribers, useSaveCrmSubscriber, useDeleteCrmSubscriber, useSyncCrmSubscribers,
+  useCrmSubscribers, useSaveCrmSubscriber, useDeleteCrmSubscriber, useSyncCrmSubscribers, useSendCrmAccess,
   type CrmSubscriberStatus, type CrmSubscriberWithUsage,
 } from "@/hooks/useCrmSubscribers";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Pencil, Trash2, Users, Wallet, Hourglass, PhoneCall, Loader2, Link2, Link2Off, RefreshCw } from "lucide-react";
+import { Plus, Pencil, Trash2, Users, Wallet, Hourglass, PhoneCall, Loader2, Link2, Link2Off, RefreshCw, Send } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import type { Client } from "@/integrations/supabase/client";
 
@@ -174,6 +174,7 @@ export function CrmSubscribersTab() {
   const { data: clients = [] } = useClients();
   const remove = useDeleteCrmSubscriber();
   const sync = useSyncCrmSubscribers();
+  const sendAccess = useSendCrmAccess();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CrmSubscriberWithUsage | undefined>();
@@ -259,7 +260,7 @@ export function CrmSubscribersTab() {
           </div>
 
           <div className="rounded-xl border border-border/40 bg-card overflow-x-auto">
-            <table className="w-full text-sm min-w-[720px]">
+            <table className="w-full text-sm min-w-[900px]">
               <thead>
                 <tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border/40">
                   <th className="px-4 py-2.5 font-medium">Abonné</th>
@@ -268,6 +269,7 @@ export function CrmSubscribersTab() {
                   <th className="px-4 py-2.5 font-medium">Depuis</th>
                   <th className="px-4 py-2.5 font-medium">Sous-compte CRM</th>
                   <th className="px-4 py-2.5 font-medium">Appels ce mois</th>
+                  <th className="px-4 py-2.5 font-medium">Centre client</th>
                   <th className="px-4 py-2.5" />
                 </tr>
               </thead>
@@ -306,7 +308,28 @@ export function CrmSubscribersTab() {
                         )}
                       </td>
                       <td className="px-4 py-3">
+                        {linked ? (
+                          <span className="text-xs text-muted-foreground">Espace client d'agence</span>
+                        ) : (
+                          <>
+                            <p className="text-xs text-foreground">{s.access_sent_at ? `Accès envoyé le ${shortDate(s.access_sent_at)}` : "Accès pas encore envoyé"}</p>
+                            {s.access_code && <p className="text-[11px] text-muted-foreground font-mono">Code {s.access_code}</p>}
+                          </>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
+                          {!linked && (
+                            <button
+                              onClick={() => {
+                                if (!s.email) { alert("Ajoute d'abord un courriel à cet abonné."); return; }
+                                if (confirm(`${s.access_sent_at ? "Renvoyer" : "Envoyer"} le courriel d'accès au centre client à ${s.email} ?`)) sendAccess.mutate(s.id);
+                              }}
+                              disabled={sendAccess.isPending}
+                              className="p-1.5 rounded hover:bg-muted/50" title={s.access_sent_at ? "Renvoyer l'accès au centre client" : "Envoyer l'accès au centre client"}>
+                              <Send className="w-3.5 h-3.5 text-muted-foreground" />
+                            </button>
+                          )}
                           <button onClick={() => openEdit(s)} className="p-1.5 rounded hover:bg-muted/50" title="Modifier">
                             <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
                           </button>
@@ -321,7 +344,7 @@ export function CrmSubscribersTab() {
                   );
                 })}
                 {rows.length === 0 && (
-                  <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-muted-foreground">Aucun abonné avec ce statut.</td></tr>
+                  <tr><td colSpan={8} className="px-4 py-8 text-center text-sm text-muted-foreground">Aucun abonné avec ce statut.</td></tr>
                 )}
               </tbody>
             </table>
