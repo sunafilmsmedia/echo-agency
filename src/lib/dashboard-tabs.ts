@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserCircle, TrendingUp, Settings,
-  MessagesSquare, Trophy, BarChart3, MapPin, Clapperboard, Scissors, Wallet, PhoneCall,
+  MessagesSquare, Trophy, BarChart3, MapPin, Clapperboard, Scissors, Wallet, PhoneCall, Contact,
 } from "lucide-react";
 
 // Onglets du dashboard — partagé entre la sidebar et le choix des accès employés.
@@ -23,3 +23,15 @@ export const DEFAULT_SIDEBAR_ITEMS = [
 
 // Onglets qu'on peut ouvrir à un employé (Settings reste réservé au propriétaire).
 export const EMPLOYEE_TAB_OPTIONS = DEFAULT_SIDEBAR_ITEMS.filter((t) => t.id !== "settings");
+
+// Deux tableaux dans Echo : « Gestionnaire » (l'agence, tout ce qui précède) et
+// « CRM » (les abonnés au CRM). Le tableau CRM est réservé au propriétaire.
+export type WorkspaceId = "gestionnaire" | "crm";
+export const WORKSPACES: { id: WorkspaceId; label: string }[] = [
+  { id: "gestionnaire", label: "Gestionnaire" },
+  { id: "crm", label: "CRM" },
+];
+
+export const CRM_SIDEBAR_ITEMS: typeof DEFAULT_SIDEBAR_ITEMS = [
+  { id: "crm_abonnes", label: "Abonnés CRM", icon: Contact, protected: false },
+];

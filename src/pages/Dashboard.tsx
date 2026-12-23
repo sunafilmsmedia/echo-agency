@@ -5,7 +5,7 @@ import { PinDialog } from "@/components/dashboard/PinDialog";
 import { AIChat } from "@/components/dashboard/AIChat";
 import { Button } from "@/components/ui/button";
 import { GripVertical, Bell, LogOut, Sun, Moon, MoreHorizontal, X } from "lucide-react";
-import { DEFAULT_SIDEBAR_ITEMS } from "@/lib/dashboard-tabs";
+import { DEFAULT_SIDEBAR_ITEMS, CRM_SIDEBAR_ITEMS, WORKSPACES, type WorkspaceId } from "@/lib/dashboard-tabs";
 import { useTheme } from "@/hooks/useTheme";
 import { SoumissionsTab } from "@/components/dashboard/tabs/SoumissionsTab";
 
@@ -23,6 +23,7 @@ import { KpiTab } from "@/components/dashboard/tabs/KpiTab";
 import { SalairesTab } from "@/components/dashboard/tabs/SalairesTab";
 import { ResultatsTab } from "@/components/dashboard/tabs/ResultatsTab";
 import { AnalyseVenteTab } from "@/components/dashboard/tabs/AnalyseVenteTab";
+import { CrmSubscribersTab } from "@/components/dashboard/tabs/CrmSubscribersTab";
 import { useAgencySettings } from "@/hooks/usePortal";
 import { useMyAccess } from "@/hooks/useTeamAccess";
 import { setMoneyHidden } from "@/lib/utils";
@@ -78,6 +79,16 @@ export default function Dashboard() {
   });
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
+
+  // Tableau affiché : Gestionnaire (agence) ou CRM (abonnés). Choix mémorisé.
+  const [workspaceChoice, setWorkspaceChoice] = useState<WorkspaceId>(() => {
+    try { return localStorage.getItem("echoWorkspace") === "crm" ? "crm" : "gestionnaire"; }
+    catch { return "gestionnaire"; }
+  });
+  const chooseWorkspace = (id: WorkspaceId) => {
+    setWorkspaceChoice(id);
+    try { localStorage.setItem("echoWorkspace", id); } catch { /* stockage indisponible */ }
+  };
 
   // PIN protection
   const [unlockedSections, setUnlockedSections] = useState<Set<string>>(new Set());
@@ -146,10 +157,35 @@ export default function Dashboard() {
     setDragOver(null);
   };
 
-  const orderedItems = sidebarOrder
+  const managerItems = sidebarOrder
     .map((id) => DEFAULT_SIDEBAR_ITEMS.find((i) => i.id === id))
     .filter(Boolean)
     .filter((i) => access.allowedTabs === null || access.allowedTabs.includes(i!.id)) as typeof DEFAULT_SIDEBAR_ITEMS;
+
+  // Le tableau CRM est réservé au propriétaire ; un employé reste en Gestionnaire.
+  const canSwitchWorkspace = !access.isEmployee;
+  const workspace: WorkspaceId = canSwitchWorkspace ? workspaceChoice : "gestionnaire";
+  const isCrm = workspace === "crm";
+  const orderedItems = isCrm ? CRM_SIDEBAR_ITEMS : managerItems;
+
+  const workspaceSwitch = canSwitchWorkspace ? (
+    <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-sidebar-accent/40 border border-sidebar-border/40" role="tablist" aria-label="Tableau affiché">
+      {WORKSPACES.map((w) => (
+        <button
+          key={w.id}
+          role="tab"
+          aria-selected={workspace === w.id}
+          onClick={() => chooseWorkspace(w.id)}
+          className={`px-2 py-1.5 rounded-md text-[12px] font-semibold tracking-tight transition-colors ${
+            workspace === w.id
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-sidebar-foreground"}`}
+        >
+          {w.label}
+        </button>
+      ))}
+    </div>
+  ) : null;
 
   const currentTab: TabId = orderedItems.some((i) => i.id === activeTab)
     ? activeTab
@@ -183,6 +219,7 @@ export default function Dashboard() {
       case "resultats": return <ResultatsTab />;
       case "analyse_vente": return <AnalyseVenteTab />;
       case "settings":  return <SettingsTab />;
+      case "crm_abonnes": return <CrmSubscribersTab />;
       default:          return <OverviewTab />;
     }
   };
@@ -216,6 +253,9 @@ export default function Dashboard() {
           </div>
         </div>
 
+        {/* Choix du tableau : Gestionnaire ou CRM */}
+        {workspaceSwitch && <div className="px-3 pt-3">{workspaceSwitch}</div>}
+
         {/* Nav items */}
         <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-0.5">
           {orderedItems.map((item) => {
@@ -226,7 +266,7 @@ export default function Dashboard() {
             return (
               <div
                 key={item.id}
-                draggable
+                draggable={!isCrm}
                 onDragStart={() => handleDragStart(item.id)}
                 onDragOver={(e) => handleDragOver(e, item.id)}
                 onDrop={() => handleDrop(item.id)}
@@ -241,7 +281,7 @@ export default function Dashboard() {
                 {isProtected && (
                   <span className="w-1.5 h-1.5 rounded-full bg-primary/60 flex-shrink-0" />
                 )}
-                <GripVertical className="grip-icon w-3 h-3 text-muted-foreground flex-shrink-0 cursor-grab" />
+                {!isCrm && <GripVertical className="grip-icon w-3 h-3 text-muted-foreground flex-shrink-0 cursor-grab" />}
               </div>
             );
           })}
@@ -343,6 +383,7 @@ export default function Dashboard() {
                 <div className="absolute inset-0 bg-black/50" />
                 <div onClick={(e) => e.stopPropagation()}
                   className="absolute inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] max-h-[70vh] overflow-y-auto rounded-t-2xl border-t border-sidebar-border/40 bg-sidebar p-3 space-y-1">
+                  {workspaceSwitch && <div className="pb-2">{workspaceSwitch}</div>}
                   <div className="grid grid-cols-3 gap-2">
                     {orderedItems.map((item) => {
                       const Icon = item.icon;
