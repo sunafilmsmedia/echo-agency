@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { PinDialog } from "@/components/dashboard/PinDialog";
 import { AIChat } from "@/components/dashboard/AIChat";
-import { Button } from "@/components/ui/button";
 import { GripVertical, Bell, LogOut, Sun, Moon, MoreHorizontal, X } from "lucide-react";
 import { DEFAULT_SIDEBAR_ITEMS, CRM_SIDEBAR_ITEMS, WORKSPACES, type WorkspaceId } from "@/lib/dashboard-tabs";
 import { useTheme } from "@/hooks/useTheme";
@@ -332,9 +331,6 @@ export default function Dashboard() {
             <button className="p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground">
               <Bell className="w-4 h-4" />
             </button>
-            <Button size="sm" variant="outline" className="hidden md:inline-flex border-primary/30 text-primary hover:bg-primary/10">
-              New Project
-            </Button>
           </div>
         </header>
 
