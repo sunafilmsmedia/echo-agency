@@ -12,7 +12,7 @@ import { formatCurrency, formatDate, getContractEndDate, monthsUntil } from "@/l
 import {
   ExternalLink, FolderOpen, Link, Check, X, Copy, ChevronDown, ChevronUp,
   Users, ClipboardList, Mail, Phone, FileText, Loader2, Sparkles, Lock, RefreshCw,
-  BookOpen, Send, User as UserIcon, Calendar as CalendarIcon, Megaphone, FileDown, Eye, Video,
+  BookOpen, Send, User as UserIcon, Calendar as CalendarIcon, Megaphone, FileDown, Eye, Video, Search,
 } from "lucide-react";
 import type { Client } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -458,6 +458,16 @@ export function ClientCenterTab() {
   const updateClient = useUpdateClient();
   const activeClients = clients.filter((c) => c.status === "active");
   const pausedClients = clients.filter((c) => c.status === "on_hold");
+
+  // Recherche : sans accents ni majuscules, sur le nom, le courriel, la ville et le domaine.
+  const [search, setSearch] = useState("");
+  const normSearch = (v: string | null | undefined) =>
+    (v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const searchQuery = normSearch(search).trim();
+  const matchesSearch = (c: Client) =>
+    !searchQuery || [c.name, c.email, c.city, c.industry].some((v) => normSearch(v).includes(searchQuery));
+  const shownActive = activeClients.filter(matchesSearch);
+  const shownPaused = pausedClients.filter(matchesSearch);
 
   const [activeTab, setActiveTab] = useState<"clients" | "onboarding">("clients");
 
@@ -966,30 +976,52 @@ export function ClientCenterTab() {
 
             return (
               <div className="space-y-6">
+                {/* Recherche */}
+                <div className="relative max-w-md">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                  <Input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Rechercher un client (nom, courriel, ville, domaine)"
+                    className="pl-9 pr-9"
+                    aria-label="Rechercher un client"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label="Effacer la recherche"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
                 {/* Active section */}
                 <div className="space-y-3">
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-semibold text-foreground">Clients actifs</h3>
-                    <Badge variant="success" className="text-xs">{activeClients.length}</Badge>
+                    <Badge variant="success" className="text-xs">{shownActive.length}</Badge>
                   </div>
-                  {activeClients.length === 0 ? (
-                    <p className="text-xs text-muted-foreground italic px-1">Aucun client actif pour l'instant.</p>
+                  {shownActive.length === 0 ? (
+                    <p className="text-xs text-muted-foreground italic px-1">{searchQuery ? "Aucun résultat." : "Aucun client actif pour l'instant."}</p>
                   ) : (
                     <div className="space-y-3">
-                      {activeClients.map(renderClientCard)}
+                      {shownActive.map(renderClientCard)}
                     </div>
                   )}
                 </div>
 
                 {/* Paused section */}
-                {pausedClients.length > 0 && (
+                {shownPaused.length > 0 && (
                   <div className="space-y-3 pt-4 border-t border-border/40">
                     <div className="flex items-center gap-2">
                       <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">En pause</h3>
-                      <Badge variant="warning" className="text-xs">{pausedClients.length}</Badge>
+                      <Badge variant="warning" className="text-xs">{shownPaused.length}</Badge>
                     </div>
                     <div className="space-y-3 opacity-75">
-                      {pausedClients.map(renderClientCard)}
+                      {shownPaused.map(renderClientCard)}
                     </div>
                   </div>
                 )}

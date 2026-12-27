@@ -11,7 +11,7 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatCurrency, formatDate, getContractEndDate, monthsUntil } from "@/lib/utils";
-import { Plus, Pencil, Trash2, ChevronDown, Video, Mail, MapPin, FileX } from "lucide-react";
+import { Plus, Pencil, Trash2, ChevronDown, Video, Mail, MapPin, FileX, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Client, ClientStatus } from "@/integrations/supabase/client";
 import { KNOWN_QUEBEC_CITIES, lookupCityCoords } from "@/data/quebec-cities";
@@ -813,6 +813,14 @@ export function ClientsTab() {
   const deleteClient = useDeleteClient();
   const [showAdd, setShowAdd] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [search, setSearch] = useState("");
+
+  // Recherche : sans accents ni majuscules, sur le nom, le courriel, la ville et le domaine.
+  const norm = (v: string | null | undefined) =>
+    (v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const query = norm(search).trim();
+  const matches = (c: Client) =>
+    !query || [c.name, c.email, c.city, c.industry].some((v) => norm(v).includes(query));
 
   const active    = clients.filter((c) => c.status === "active");
   const pipeline  = clients.filter((c) => c.status === "pipeline");
@@ -879,7 +887,7 @@ export function ClientsTab() {
         <Badge variant="secondary" className="text-xs">{badge}</Badge>
       </div>
       {items.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Aucun client</p>
+        <p className="text-xs text-muted-foreground">{query ? "Aucun résultat" : "Aucun client"}</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {items.map((c) => (
@@ -1019,13 +1027,35 @@ export function ClientsTab() {
         </div>
       </div>
 
-      <Section title="Clients Actifs" items={active} badge={`${active.length}`} />
+      {/* Recherche */}
+      <div className="relative max-w-md">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Rechercher un client (nom, courriel, ville, domaine)"
+          className="pl-9 pr-9"
+          aria-label="Rechercher un client"
+        />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            aria-label="Effacer la recherche"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      <Section title="Clients Actifs" items={active.filter(matches)} badge={`${active.filter(matches).length}`} />
       <Section
         title="Pipeline"
-        items={pipeline}
+        items={pipeline.filter(matches)}
         badge={`${pipeline.length} • ${formatCurrency(pipeline.reduce((s, c) => s + (c.monthly_recurring_revenue ?? 0), 0))}`}
       />
-      <Section title="Autres" items={lost} badge={`${lost.length}`} />
+      <Section title="Autres" items={lost.filter(matches)} badge={`${lost.length}`} />
 
       {showAdd && <ClientAddDialog open onClose={() => setShowAdd(false)} />}
       {editingClient && <ClientEditDialog client={editingClient} onClose={() => setEditingClient(null)} />}
