@@ -32,6 +32,21 @@ export default function Landing() {
     });
   }, [navigate]);
 
+  // Widget de réservation de démo : son script ajuste la hauteur de l'iframe.
+  useEffect(() => {
+    if (checkingAuth) return;
+    const script = document.createElement("script");
+    script.src = "https://app.sunafilmsmedia.com/js/form_embed.js";
+    script.type = "text/javascript";
+    script.async = true;
+    document.body.appendChild(script);
+    return () => { script.remove(); };
+  }, [checkingAuth]);
+
+  const goToDemo = () => {
+    document.getElementById("demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   if (checkingAuth) {
     return (
       <div style={{ minHeight: "100vh", background: BLACK, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -82,6 +97,7 @@ export default function Landing() {
                 { label: "Intégrations", href: "#proof" },
                 { label: "Tarifs", href: "#pricing" },
                 { label: "FAQ", href: "#faq" },
+                { label: "Démo", href: "#demo" },
               ].map((l) => (
                 <a key={l.href} href={l.href} className="echo-nav-link" style={{ textDecoration: "none", fontSize: 13.5, fontWeight: 500, color: MUTED, letterSpacing: "0.01em" }}>
                   {l.label}
@@ -94,9 +110,9 @@ export default function Landing() {
               style={{ textDecoration: "none", fontSize: 13.5, fontWeight: 500, color: MUTED, letterSpacing: "0.01em" }}>
               Login
             </a>
-            <a href="#" onClick={(e) => { e.preventDefault(); navigate("/login?intent=create"); }} className="echo-cta"
+            <a href="#demo" onClick={(e) => { e.preventDefault(); goToDemo(); }} className="echo-cta"
               style={{ textDecoration: "none", padding: "9px 18px", fontSize: 13.5, fontWeight: 600, color: BLACK, background: GREEN, borderRadius: 999, transition: "all 0.15s ease", border: `1px solid ${GREEN}`, display: "inline-flex", alignItems: "center", gap: 6 }}>
-              Book a Call
+              Réserver une démo
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </a>
           </div>
@@ -138,9 +154,9 @@ export default function Landing() {
         </p>
 
         <div style={{ marginTop: 48, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
-          <a href="#" onClick={(e) => { e.preventDefault(); navigate("/login?intent=create"); }} className="echo-cta"
+          <a href="#demo" onClick={(e) => { e.preventDefault(); goToDemo(); }} className="echo-cta"
             style={{ textDecoration: "none", padding: "16px 28px", fontSize: 15, fontWeight: 600, color: BLACK, background: GREEN, borderRadius: 999, transition: "all 0.15s ease", border: `1px solid ${GREEN}`, display: "inline-flex", alignItems: "center", gap: 8 }}>
-            Book a Call
+            Réserver une démo
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </a>
           <button onClick={() => setChatOpen(true)}
@@ -346,8 +362,8 @@ export default function Landing() {
             tagline="Ton CRM, tes relances et ton suivi de leads"
             price="127 $"
             featured
-            ctaLabel="Book a Call"
-            onSelect={() => navigate("/login?intent=create")}
+            ctaLabel="Réserver une démo"
+            onSelect={goToDemo}
             features={[
               "CRM : tes leads et tes suivis au même endroit",
               "Relances de base automatiques",
@@ -362,7 +378,7 @@ export default function Landing() {
             price="Sur mesure"
             suffix=""
             ctaLabel="Demander mon prix"
-            onSelect={() => navigate("/login?intent=create")}
+            onSelect={goToDemo}
             features={[
               "Mise en place de ton CRM",
               "Branchement de tes outils existants",
@@ -396,11 +412,34 @@ export default function Landing() {
         </div>
         <div style={{ marginTop: 60, textAlign: "center" }}>
           <p style={{ margin: "0 0 20px", fontSize: 15, color: MUTED }}>Une autre question ?</p>
-          <a href="#" onClick={(e) => { e.preventDefault(); navigate("/login?intent=create"); }} className="echo-cta"
+          <a href="#demo" onClick={(e) => { e.preventDefault(); goToDemo(); }} className="echo-cta"
             style={{ textDecoration: "none", padding: "16px 28px", fontSize: 15, fontWeight: 600, color: BLACK, background: GREEN, borderRadius: 999, transition: "all 0.15s ease", border: `1px solid ${GREEN}`, display: "inline-flex", alignItems: "center", gap: 8 }}>
-            Book a Call
+            Réserver une démo
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </a>
+        </div>
+      </section>
+
+      {/* ═════════════ DÉMO — réservation ═════════════ */}
+      <section id="demo" className="echo-section" style={{ position: "relative", maxWidth: 1080, margin: "0 auto", padding: "40px 44px 120px", scrollMarginTop: 80 }}>
+        <div style={{ marginBottom: 40, textAlign: "center" }}>
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: GREEN }}>Démo</p>
+          <h2 className="echo-section-h2" style={{ margin: "12px 0 0", fontFamily: SANS, fontSize: 44, fontWeight: 500, letterSpacing: "-0.03em", color: OFFWHITE, lineHeight: 1.05 }}>
+            Réserve ta <span className="serif-italic">démo</span>.
+          </h2>
+          <p style={{ margin: "20px auto 0", maxWidth: 560, fontSize: 17, lineHeight: 1.55, color: MUTED }}>
+            Choisis un moment : on te montre Echo et on regarde ensemble ce qu'il y a à monter pour ton business.
+          </p>
+        </div>
+        <div style={{ maxWidth: 900, margin: "0 auto", borderRadius: 18, overflow: "hidden", background: "#fff", border: `1px solid ${RULE}` }}>
+          <iframe
+            src="https://app.sunafilmsmedia.com/widget/booking/usu3WQTddcCWsTIxMD7l"
+            title="Réserver une démo Echo"
+            allow="payment"
+            scrolling="no"
+            id="usu3WQTddcCWsTIxMD7l_1798495106654"
+            style={{ width: "100%", minHeight: 700, border: "none", overflow: "hidden", display: "block" }}
+          />
         </div>
       </section>
 
